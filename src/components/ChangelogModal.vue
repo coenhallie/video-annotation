@@ -117,6 +117,14 @@ useEscapeToClose(() => props.isVisible, closeModal);
 // Add new entries to the TOP of this array
 const changelogEntries = ref([
   {
+    version: 'Beta v3.39',
+    date: 'November 30, 2026',
+    changes: [
+      'On the Pipeline output tab, a new Labels tab in the sidebar lists every label a human gave in the match. Click one and the 2D replay jumps to 5 seconds before it and plays, so you see its animation come in',
+      'The first time a match is opened, its labels take a moment to find, and the tab shows a spinner until they are in. After that the list is there at once, for everyone',
+    ],
+  },
+  {
     version: 'Beta v3.38',
     date: 'November 5, 2026',
     changes: [
