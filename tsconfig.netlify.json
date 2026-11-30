@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["netlify/**/*.mts", "src/lib/pipelineLabels/**/*.ts"],
+  "exclude": ["node_modules", "dist", "src/lib/pipelineLabels/**/__tests__/**"],
+  "compilerOptions": {
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": false
+  }
+}
