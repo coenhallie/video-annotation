@@ -117,6 +117,13 @@ useEscapeToClose(() => props.isVisible, closeModal);
 // Add new entries to the TOP of this array
 const changelogEntries = ref([
   {
+    version: 'Beta v3.40',
+    date: 'November 30, 2026',
+    changes: [
+      'The Labels tab has a search field: type part of a label, such as "corner" or "throw in", to list only those. Esc or the cross clears it',
+    ],
+  },
+  {
     version: 'Beta v3.39',
     date: 'November 30, 2026',
     changes: [
