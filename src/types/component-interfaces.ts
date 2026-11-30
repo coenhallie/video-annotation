@@ -231,4 +231,4 @@ export type LabelColorMap = Record<string, Label>;
 // ---------------------------------------------------------------------------
 
 /** Which panel the editor sidebar is showing. */
-export type SidebarTab = 'annotations' | 'history';
+export type SidebarTab = 'annotations' | 'history' | 'labels';

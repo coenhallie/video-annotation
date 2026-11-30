@@ -2278,6 +2278,7 @@ watch(
         <SidebarTabs
           v-if="showHistoryTab"
           v-model="sidebarTab"
+          :tabs="['annotations', 'history']"
         />
 
         <!-- Annotation Panel -->
