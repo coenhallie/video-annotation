@@ -95,6 +95,19 @@ describe('EditorView sidebar panel template bindings', () => {
     expect(match?.[2]).toBe("activeSidebarPanel === 'history'");
   });
 
+  // The bar shows the panel that renders, not the stored choice: chosen Labels
+  // and then leaving the Pipeline output tab shows Annotations, and the bar
+  // must underline Annotations rather than nothing. A click still stores the
+  // choice.
+  it('drives the tab bar from activeSidebarPanel, storing a click in sidebarTab', () => {
+    const match = source.match(/<SidebarTabs([\s\S]*?)\/>/);
+    expect(match).not.toBeNull();
+    const attrs = match?.[1] ?? '';
+    expect(attrs).toMatch(/:model-value="activeSidebarPanel"/);
+    expect(attrs).toMatch(/@update:model-value="sidebarTab = \$event"/);
+    expect(attrs).not.toMatch(/v-model=/);
+  });
+
   it('drives the labels wrapper from activeSidebarPanel', () => {
     const match = source.match(
       /<div\s+v-if="sidebarTabs\.includes\('labels'\)"\s+v-show="([^"]+)"\s+class="flex-1 overflow-hidden"\s*>\s*<LabelsPanel/

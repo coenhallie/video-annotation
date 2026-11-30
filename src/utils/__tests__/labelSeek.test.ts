@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { LABEL_LEAD_S, playFromLabel } from '@/utils/labelSeek';
+import { endDrawingForLabel, LABEL_LEAD_S, playFromLabel } from '@/utils/labelSeek';
 
 function fakeReplay() {
   const calls: string[] = [];
@@ -43,5 +43,27 @@ describe('playFromLabel', () => {
     finishSeek();
     await done;
     expect(replay.seek).toHaveBeenCalledWith(0);
+  });
+});
+
+describe('endDrawingForLabel', () => {
+  // The quick pick's own exit discards the strokes in progress BEFORE drawing
+  // goes off (EditorView's handleQuickPickDrawMode). Turning drawing off first
+  // makes the canvas complete the session, so the strokes land in the sidebar
+  // form and the quick pick stays open in draw mode.
+  it('closes the quick pick rather than turning drawing off under it', () => {
+    const closeQuickPick = vi.fn();
+    const disableDrawingMode = vi.fn();
+    endDrawingForLabel({ quickPickOpen: true, closeQuickPick, disableDrawingMode });
+    expect(closeQuickPick).toHaveBeenCalledTimes(1);
+    expect(disableDrawingMode).not.toHaveBeenCalled();
+  });
+
+  it('turns drawing off when the quick pick is not open', () => {
+    const closeQuickPick = vi.fn();
+    const disableDrawingMode = vi.fn();
+    endDrawingForLabel({ quickPickOpen: false, closeQuickPick, disableDrawingMode });
+    expect(disableDrawingMode).toHaveBeenCalledTimes(1);
+    expect(closeQuickPick).not.toHaveBeenCalled();
   });
 });

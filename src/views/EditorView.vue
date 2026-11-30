@@ -31,7 +31,7 @@ import { usePipelineReplay } from '@/composables/usePipelineReplay';
 import { usePipelineLabels, type ListedLabel } from '@/composables/usePipelineLabels';
 import { fetchLabelScan, requestLabelScan } from '@/services/pipelineLabelService';
 import { activePanelFor, sidebarTabsFor } from '@/utils/sidebarTabs';
-import { playFromLabel } from '@/utils/labelSeek';
+import { endDrawingForLabel, playFromLabel } from '@/utils/labelSeek';
 import { httpRangeFetcher } from '@/lib/pipelineData/rangeFetcher';
 import { AwsStorageService } from '@/services/awsStorageService';
 import { useLabelCatalog } from '@/composables/useLabelCatalog';
@@ -1904,7 +1904,13 @@ watch(pipelineOutputId, () => {
 
 const onLabelSelect = (label: ListedLabel) => {
   selectedLabelKey.value = label.key;
-  void playFromLabel(pipelineReplay, label.time, drawingCanvasPipeline.disableDrawingMode);
+  void playFromLabel(pipelineReplay, label.time, () =>
+    endDrawingForLabel({
+      quickPickOpen: quickPickOpen.value,
+      closeQuickPick,
+      disableDrawingMode: drawingCanvasPipeline.disableDrawingMode,
+    })
+  );
 };
 
 // ── Keyboard shortcuts (extracted composable) ────────────────────────────────
@@ -2342,11 +2348,16 @@ watch(
           You've watched {{ Math.round(ownWatchPercent) }}% of this video
         </div>
 
+        <!-- The bar shows the panel that renders (activeSidebarPanel), so a
+             chosen tab that is gone for now (Labels off the Pipeline output
+             tab) underlines Annotations rather than nothing; a click is
+             stored as the choice. -->
         <SidebarTabs
           v-if="sidebarTabs.length > 1"
-          v-model="sidebarTab"
+          :model-value="activeSidebarPanel"
           :tabs="sidebarTabs"
           :busy="labelsBusy"
+          @update:model-value="sidebarTab = $event"
         />
 
         <!-- Annotation Panel -->
