@@ -35,34 +35,7 @@ interface FakeTracker {
   available: MomentAvailability;
 }
 
-const NOTHING: MomentAvailability = {
-  goal: false,
-  defensiveRecovery: false,
-  buildUpPlay: false,
-  inPossession: false,
-  attackingThreat: false,
-  pushingToScore: false,
-  corner: false,
-  freeKick: false,
-  throwIn: false,
-  varCheck: false,
-  goalDisallowed: false,
-  goalKick: false,
-  halfTime: false,
-  secondHalf: false,
-  fullTime: false,
-  foul: false,
-  shotOnGoal: false,
-  headerOnGoal: false,
-  yellowCard: false,
-  redCard: false,
-  substitution: false,
-  penalty: false,
-  penaltyScored: false,
-  penaltyMissed: false,
-};
-
-const { createMatchTracker, makeTracker, trackers } = vi.hoisted(() => {
+const { createMatchTracker, trackers } = vi.hoisted(() => {
   const trackers: FakeTracker[] = [];
   const makeTracker = (host: HTMLElement, options: MatchTrackerOptions) => {
     const overlay = document.createElement('div');
@@ -107,7 +80,7 @@ const { createMatchTracker, makeTracker, trackers } = vi.hoisted(() => {
     return tracker;
   };
   const createMatchTracker = vi.fn(makeTracker);
-  return { createMatchTracker, makeTracker, trackers };
+  return { createMatchTracker, trackers };
 });
 
 vi.mock('@coenhallie/match-tracker', async (importOriginal) => ({
@@ -149,12 +122,6 @@ const set = <T>(r: unknown, value: T) => {
   (r as { value: T }).value = value;
 };
 
-/** What the surface exposes to the editor: playing its moments by hand. */
-interface SurfaceExpose {
-  triggerMoment: (moment: 'goal' | 'defensiveRecovery' | 'corner' | 'throwIn', team?: 0 | 1) => boolean;
-  momentAvailability: MomentAvailability;
-}
-
 function mount(
   replay: PipelineReplay,
   props: { teamNames?: [string, string] | null; drawing?: boolean; debug?: boolean } = {},
@@ -162,7 +129,6 @@ function mount(
 ) {
   const root = document.createElement('div');
   document.body.appendChild(root);
-  const surface = ref<SurfaceExpose | null>(null);
   const teamNames = ref(props.teamNames);
   const drawing = ref(props.drawing);
   const debug = ref(props.debug);
@@ -172,7 +138,6 @@ function mount(
         h(
           PipelineOutputSurface,
           {
-            ref: surface,
             replay,
             ...(teamNames.value !== undefined ? { teamNames: teamNames.value } : {}),
             ...(drawing.value !== undefined ? { drawing: drawing.value } : {}),
@@ -188,7 +153,6 @@ function mount(
     teamNames,
     drawing,
     debug,
-    surface: () => surface.value as SurfaceExpose,
     unmount: () => {
       app.unmount();
       root.remove();
@@ -301,13 +265,14 @@ describe('PipelineOutputSurface', () => {
       expect(createMatchTracker).toHaveBeenCalledOnce();
       const { host, options } = tracker();
       expect(at(m.root, 'pipeline-tracker')).toBe(host);
-      expect(options).toMatchObject({
-        mode: 'replay',
-        locale: 'en',
-        // The key the replay's own layers menu kept its choice under, so
-        // nobody loses theirs.
-        layersStorageKey: 'perspecto.replayLayers',
-      });
+      expect(options).toMatchObject({ mode: 'replay', locale: 'en' });
+      m.unmount();
+    });
+
+    it('shows no layers menu, so every viewer sees the same layers', async () => {
+      const m = mount(fakeReplay('ready'));
+      await nextTick();
+      expect(tracker().options.layersMenu).toBe(false);
       m.unmount();
     });
 
@@ -477,7 +442,7 @@ describe('PipelineOutputSurface', () => {
     // The transport, the frame badge and the buffering spinner sit in the
     // tracker's overlay, which lies exactly over the pitch: on the pitch, not
     // in the black band it is letterboxed in, and under the widget's own HUD
-    // (its layers menu) and the drawing layer, as on master.
+    // (its phase row) and the drawing layer, as on master.
     it('sits in the tracker’s overlay, marked to keep moments running', async () => {
       const m = mount(fakeReplay('ready'));
       await settled();
@@ -709,105 +674,6 @@ describe('PipelineOutputSurface', () => {
         expect((at(m.root, 'pipeline-controls') as HTMLElement).hasAttribute('inert')).toBe(false);
         m.unmount();
       });
-    });
-  });
-
-  describe('playing moments by hand', () => {
-    it('says nothing can be played before the tracker is up', async () => {
-      const m = mount(fakeReplay('loading'));
-      await nextTick();
-      expect(m.surface().momentAvailability).toEqual(NOTHING);
-      expect(m.surface().triggerMoment('goal')).toBe(false);
-      m.unmount();
-    });
-
-    it('says what the tracker can play, and follows it', async () => {
-      createMatchTracker.mockImplementationOnce((host, options) => {
-        const made = makeTracker(host, options);
-        made.available = { goal: false, defensiveRecovery: true, buildUpPlay: true, inPossession: true, attackingThreat: true, pushingToScore: true, corner: true, freeKick: true, throwIn: true, varCheck: true, goalDisallowed: true, goalKick: true, halfTime: true, secondHalf: true, fullTime: true, foul: true, shotOnGoal: true, headerOnGoal: true, yellowCard: true, redCard: true, substitution: true, penalty: true, penaltyScored: true, penaltyMissed: true };
-        return made;
-      });
-      const m = mount(fakeReplay('ready'));
-      await nextTick();
-      await nextTick();
-      expect(m.surface().momentAvailability).toEqual({
-        goal: false,
-        defensiveRecovery: true,
-        buildUpPlay: true,
-        inPossession: true,
-        attackingThreat: true,
-        pushingToScore: true,
-        corner: true,
-        freeKick: true,
-        throwIn: true,
-        varCheck: true,
-        goalDisallowed: true,
-        goalKick: true,
-        halfTime: true,
-        secondHalf: true,
-        fullTime: true,
-        foul: true,
-        shotOnGoal: true,
-        headerOnGoal: true,
-        yellowCard: true,
-        redCard: true,
-        substitution: true,
-        penalty: true,
-        penaltyScored: true,
-        penaltyMissed: true,
-      });
-
-      tracker().emit('availability', { goal: true, defensiveRecovery: true, buildUpPlay: true, inPossession: true, attackingThreat: true, pushingToScore: true, corner: true, freeKick: true, throwIn: true, varCheck: true, goalDisallowed: true, goalKick: true, halfTime: true, secondHalf: true, fullTime: true, foul: true, shotOnGoal: true, headerOnGoal: true, yellowCard: true, redCard: true, substitution: true, penalty: true, penaltyScored: true, penaltyMissed: true });
-      await nextTick();
-      expect(m.surface().momentAvailability).toEqual({
-        goal: true,
-        defensiveRecovery: true,
-        buildUpPlay: true,
-        inPossession: true,
-        attackingThreat: true,
-        pushingToScore: true,
-        corner: true,
-        freeKick: true,
-        throwIn: true,
-        varCheck: true,
-        goalDisallowed: true,
-        goalKick: true,
-        halfTime: true,
-        secondHalf: true,
-        fullTime: true,
-        foul: true,
-        shotOnGoal: true,
-        headerOnGoal: true,
-        yellowCard: true,
-        redCard: true,
-        substitution: true,
-        penalty: true,
-        penaltyScored: true,
-        penaltyMissed: true,
-      });
-      m.unmount();
-    });
-
-    it('plays a moment through the tracker', async () => {
-      const m = mount(fakeReplay('ready'));
-      await nextTick();
-      expect(m.surface().triggerMoment('defensiveRecovery', 1)).toBe(true);
-      expect(tracker().trigger).toHaveBeenLastCalledWith('defensiveRecovery', 1);
-      m.surface().triggerMoment('goal');
-      expect(tracker().trigger).toHaveBeenLastCalledWith('goal', 0);
-      m.unmount();
-    });
-
-    it('says nothing can be played once the tracker is gone', async () => {
-      const replay = fakeReplay('ready');
-      const m = mount(replay);
-      await nextTick();
-      tracker().emit('availability', { goal: true, defensiveRecovery: true, buildUpPlay: true, inPossession: true, attackingThreat: true, pushingToScore: true, corner: true, freeKick: true, throwIn: true, varCheck: true, goalDisallowed: true, goalKick: true, halfTime: true, secondHalf: true, fullTime: true, foul: true, shotOnGoal: true, headerOnGoal: true, yellowCard: true, redCard: true, substitution: true, penalty: true, penaltyScored: true, penaltyMissed: true });
-      set(replay.state, 'error');
-      await nextTick();
-      await nextTick();
-      expect(m.surface().momentAvailability).toEqual(NOTHING);
-      m.unmount();
     });
   });
 });

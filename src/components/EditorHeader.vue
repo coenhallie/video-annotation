@@ -117,6 +117,10 @@ defineEmits<{
             />
           </svg>
         </button>
+
+        <!-- Actions only some videos have, such as Export for a match with
+             pipeline data. Drawn like the buttons above. -->
+        <slot name="video-actions" />
       </div>
     </template>
   </AppHeader>

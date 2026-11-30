@@ -24,12 +24,11 @@ import DashboardModals from '@/components/DashboardModals.vue';
 import AnnotationQuickPick from '@/components/AnnotationQuickPick.vue';
 import EditorSurfaceTabs from '@/components/EditorSurfaceTabs.vue';
 import PipelineOutputSurface from '@/components/PipelineOutputSurface.vue';
-import ReplayMomentTriggers from '@/components/ReplayMomentTriggers.vue';
 import PipelineDataExport from '@/components/PipelineDataExport.vue';
-import { DEFAULT_PERSON_COLORS } from '@coenhallie/match-tracker';
 import DrawingCanvas from '@/components/DrawingCanvas.vue';
 import { usePipelineReplay } from '@/composables/usePipelineReplay';
 import { usePipelineLabels, type ListedLabel } from '@/composables/usePipelineLabels';
+import { usePipelineExportSize } from '@/composables/usePipelineExportSize';
 import { fetchLabelScan, requestLabelScan } from '@/services/pipelineLabelService';
 import { activePanelFor, sidebarTabsFor } from '@/utils/sidebarTabs';
 import { endDrawingForLabel, playFromLabel } from '@/utils/labelSeek';
@@ -320,21 +319,6 @@ const pipelineReplay = usePipelineReplay({
 // at all, and mounting on every editor open would fire a request for each
 // one that can only fail.
 const pipelineEverOpened = ref(false);
-
-// The replay surface, for the demo controls beside its tab that play its
-// moments by hand (ReplayMomentTriggers). Named as the replay names them:
-// after the match title's teams, first-named as team 0, or by their colours.
-const pipelineSurfaceRef = ref<InstanceType<typeof PipelineOutputSurface> | null>(null);
-// Whether the replay's Demo controls are on, which also turns on the tracker's
-// developer badge for lost players (ReplayMomentTriggers says so).
-const replayDemo = ref(false);
-const replayTeams = computed(() => {
-  const names = pipelineTeamNames(currentVideoObject.value?.title);
-  return [
-    { name: names?.[0] ?? 'Red', color: DEFAULT_PERSON_COLORS.home.fill },
-    { name: names?.[1] ?? 'Blue', color: DEFAULT_PERSON_COLORS.away.fill },
-  ] as [{ name: string; color: string }, { name: string; color: string }];
-});
 
 // The two raw sources `timeline` and `annotationStampFor` both read from.
 // Named separately so a new annotation's stamp can be derived from the same
@@ -1891,9 +1875,22 @@ watch(
   }
 );
 
-// Export, beside the Pipeline output tab: the match's whole data file, through
-// the browser's own download manager (PipelineDataExport). Never rejects, so
-// the button only has to know when it is done.
+// Export, in the header: the match's whole data file, through the browser's
+// own download manager (PipelineDataExport). Shown on either tab once the
+// match is known to have a data file, for whoever has the header's other
+// actions: signed in, and not viewing through a share link. A comparison has
+// no single match to export.
+const pipelineExportSize = usePipelineExportSize({
+  pipelineId: computed(() =>
+    playerMode.value === 'single' ? pipelineOutputId.value : null
+  ),
+  enabled: computed(
+    () => !!user.value && !isSharedVideo.value && !isSharedComparison.value
+  ),
+  lookup: (id) => AwsStorageService.getPipelineDataSource(id),
+});
+
+// Never rejects, so the button only has to know when it is done.
 async function exportPipelineData(): Promise<void> {
   const id = pipelineOutputId.value;
   if (!id) return;
@@ -2136,7 +2133,19 @@ watch(
       @open-share-modal="layoutStore.openShareModal()"
       @sign-out="handleSignOut"
       @open-changelog="isChangelogModalOpen = true"
-    />
+    >
+      <template #video-actions>
+        <!-- Not on a phone: the header has no room for a fifth icon there
+             (it pushed Sign out off a 390 px screen), and nobody saves a
+             multi-gigabyte file to one. -->
+        <PipelineDataExport
+          v-if="pipelineExportSize !== null"
+          class="hidden sm:block"
+          :size="pipelineExportSize"
+          :start="exportPipelineData"
+        />
+      </template>
+    </EditorHeader>
 
     <!-- Main Content -->
     <!--
@@ -2156,22 +2165,7 @@ watch(
         <EditorSurfaceTabs
           v-if="hasPipelineSurface"
           v-model="activeSurface"
-        >
-          <ReplayMomentTriggers
-            v-if="activeSurface === 'pipeline' && pipelineEverOpened"
-            :availability="pipelineSurfaceRef?.momentAvailability ?? null"
-            :teams="replayTeams"
-            @trigger="(moment, team) => pipelineSurfaceRef?.triggerMoment(moment, team)"
-            @demo="(on) => (replayDemo = on)"
-          />
-          <!-- Once the replay has found the match's data file. -->
-          <PipelineDataExport
-            v-if="activeSurface === 'pipeline' && pipelineDataSize !== null"
-            class="ml-1.5"
-            :size="pipelineDataSize"
-            :start="exportPipelineData"
-          />
-        </EditorSurfaceTabs>
+        />
         <div class="flex min-h-0 flex-1 items-center justify-center p-2 lg:p-6">
           <div class="w-full h-full flex flex-col items-center justify-center">
             <!--
@@ -2232,11 +2226,9 @@ watch(
               class="relative h-full w-full"
             >
               <PipelineOutputSurface
-                ref="pipelineSurfaceRef"
                 :replay="pipelineReplay"
                 :team-names="pipelineTeamNames(currentVideoObject?.title)"
                 :drawing="drawingCanvasPipeline.isDrawingMode.value"
-                :debug="replayDemo"
                 @context-menu="openQuickPick"
               >
                 <!--

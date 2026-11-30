@@ -47,9 +47,5 @@ const select = (surface: AnnotationSurface) => {
         {{ tab.label }}
       </button>
     </div>
-    <!-- Controls for the surface on show, kept out of the tablist itself. -->
-    <div class="ml-auto flex min-w-0 items-center">
-      <slot />
-    </div>
   </div>
 </template>

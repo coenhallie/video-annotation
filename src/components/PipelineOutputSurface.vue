@@ -4,9 +4,6 @@ import {
   createMatchTracker,
   type MatchTrackerInstance,
   type MatchTrackerOptions,
-  type MomentAvailability,
-  type ReplayMoment,
-  type TeamId,
 } from '@coenhallie/match-tracker';
 import type { PipelineReplay } from '@/composables/usePipelineReplay';
 import { replayDrawingFrame } from '@/utils/timelineBinding';
@@ -17,26 +14,26 @@ import { replayDrawingFrame } from '@/utils/timelineBinding';
  * match share site draw the same, versioned picture.
  *
  * The widget owns the pitch and everything on it: the moments, the
- * attacking/defending row above it, the layers menu, the view (which only its
- * animations zoom: there is no zoom or pan by hand since 0.12.0), sizing and
- * the pixel ratio, and its fonts and icons. This component keeps what the
- * widget leaves to its host: loading, the empty and error states, the
- * transport and the frame badge, the drawing layer over the pitch, and the
- * context menu.
+ * attacking/defending row above it, the view (which only its animations
+ * zoom: there is no zoom or pan by hand since 0.12.0), sizing and the pixel
+ * ratio, and its fonts and icons. Its layers menu is off: every viewer sees
+ * the widget's default layers, and choosing them is left to the tracker's
+ * playground. This component keeps what the widget leaves to its host:
+ * loading, the empty and error states, the transport and the frame badge,
+ * the drawing layer over the pitch, and the context menu.
  *
  * The transport, the frame badge and the drawing layer all go in the
  * tracker's overlay, which lies exactly over the pitch. Top to bottom:
  *
  *   the drawing layer, in drawing mode (DrawingCanvas: z-index 100)
- *   the widget's open layers menu (z-index 50)
  *   the drawing layer, otherwise (z-index 40, and no pointer events)
- *   the widget's phase row and layers button
+ *   the widget's phase row
  *   this HUD (the transport, the frame badge)
  *   the pitch
  *
  * In the overlay, the drawing layer and this HUD share the widget's stacking
  * context, so while drawing the layer covers the transport and takes its
- * presses, and the open layers menu covers the transport.
+ * presses.
  */
 
 const props = defineProps<{
@@ -55,43 +52,15 @@ const props = defineProps<{
   /**
    * The tracker's developer mode (its debug and aiLabels options): a badge
    * over the pitch while the pipeline has lost track of players, and the AI's
-   * labels in the bottom-left text beside the human ones. On while the
-   * replay's Demo controls are.
+   * labels in the bottom-left text beside the human ones. Off unless a caller
+   * turns it on: the editor's Demo switch for it went with the Demo controls
+   * in v3.42, since moments are now played by hand only in the tracker's
+   * playground.
    */
   debug?: boolean;
 }>();
 
 const emit = defineEmits<{ (e: 'context-menu', ev: MouseEvent): void }>();
-
-/** Where the layers menu keeps its choice: the key the replay always used, so nobody loses theirs. */
-const LAYERS_STORAGE_KEY = 'perspecto.replayLayers';
-
-const NOTHING_AVAILABLE: MomentAvailability = {
-  goal: false,
-  defensiveRecovery: false,
-  buildUpPlay: false,
-  inPossession: false,
-  attackingThreat: false,
-  pushingToScore: false,
-  corner: false,
-  freeKick: false,
-  throwIn: false,
-  varCheck: false,
-  goalDisallowed: false,
-  goalKick: false,
-  halfTime: false,
-  secondHalf: false,
-  fullTime: false,
-  foul: false,
-  shotOnGoal: false,
-  headerOnGoal: false,
-  yellowCard: false,
-  redCard: false,
-  substitution: false,
-  penalty: false,
-  penaltyScored: false,
-  penaltyMissed: false,
-};
 
 /**
  * The teams as the tracker takes them. Without a match in the title, the
@@ -110,8 +79,6 @@ function teamsFor(
 
 const hostRef = ref<HTMLElement | null>(null);
 const tracker = shallowRef<MatchTrackerInstance | null>(null);
-/** Which moments can be played by hand on the frame on screen. */
-const momentAvailability = shallowRef<MomentAvailability>(NOTHING_AVAILABLE);
 
 // The host is only in the stage while the replay is ready, so the tracker is
 // made when it appears and destroyed when it goes: on unmount, on an error,
@@ -123,19 +90,17 @@ watch(
     const made = createMatchTracker(host, {
       mode: 'replay',
       locale: 'en',
-      layersStorageKey: LAYERS_STORAGE_KEY,
+      // No LAYERS button or menu. The widget then neither reads nor writes a
+      // kept choice, so a choice someone saved under the old menu
+      // (perspecto.replayLayers) no longer applies either.
+      layersMenu: false,
       teams: teamsFor(props.teamNames),
       debug: props.debug ?? false,
       aiLabels: props.debug ?? false,
     });
-    made.on('availability', (next) => {
-      momentAvailability.value = next;
-    });
-    momentAvailability.value = made.availability();
     tracker.value = made;
     onCleanup(() => {
       tracker.value = null;
-      momentAvailability.value = NOTHING_AVAILABLE;
       // Takes the overlay out of the host, with the drawing layer in it.
       made.destroy();
     });
@@ -171,13 +136,6 @@ watch(
   },
   { flush: 'post' }
 );
-
-/** Play `moment` now, for `team` where the moment names one. False when it cannot be played on this frame. */
-function triggerMoment(moment: ReplayMoment, team: TeamId = 0): boolean {
-  return tracker.value?.trigger(moment, team) ?? false;
-}
-
-defineExpose({ triggerMoment, momentAvailability });
 
 // ── The overlay and the HUD ─────────────────────────────────────────────────
 
