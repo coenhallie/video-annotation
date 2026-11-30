@@ -117,6 +117,14 @@ useEscapeToClose(() => props.isVisible, closeModal);
 // Add new entries to the TOP of this array
 const changelogEntries = ref([
   {
+    version: 'Beta v3.42',
+    date: 'November 30, 2026',
+    changes: [
+      'Export has moved to the top bar, next to Share, and is there on both tabs as soon as a match\'s pipeline data is found',
+      'The 2D replay no longer has the Demo controls or the Layers menu: playing moments by hand and choosing layers are done in the match tracker playground. Everyone now sees the same layers',
+    ],
+  },
+  {
     version: 'Beta v3.41',
     date: 'November 30, 2026',
     changes: [
