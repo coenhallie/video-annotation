@@ -13,6 +13,7 @@ import DualTimeline from '@/components/DualTimeline.vue';
 import LiveVideoTimeline from '@/components/LiveVideoTimeline.vue';
 import AnnotationPanel from '@/components/AnnotationPanel.vue';
 import SidebarTabs from '@/components/SidebarTabs.vue';
+import LabelsPanel from '@/components/LabelsPanel.vue';
 import ActivityTimeline from '@/components/ActivityTimeline.vue';
 import type { SidebarTab } from '@/types/component-interfaces';
 import type { ActivityTarget } from '@/services/activityService';
@@ -27,6 +28,10 @@ import ReplayMomentTriggers from '@/components/ReplayMomentTriggers.vue';
 import { DEFAULT_PERSON_COLORS } from '@coenhallie/match-tracker';
 import DrawingCanvas from '@/components/DrawingCanvas.vue';
 import { usePipelineReplay } from '@/composables/usePipelineReplay';
+import { usePipelineLabels, type ListedLabel } from '@/composables/usePipelineLabels';
+import { fetchLabelScan, requestLabelScan } from '@/services/pipelineLabelService';
+import { activePanelFor, sidebarTabsFor } from '@/utils/sidebarTabs';
+import { playFromLabel } from '@/utils/labelSeek';
 import { httpRangeFetcher } from '@/lib/pipelineData/rangeFetcher';
 import { AwsStorageService } from '@/services/awsStorageService';
 import { useLabelCatalog } from '@/composables/useLabelCatalog';
@@ -277,13 +282,20 @@ const canAnnotate = computed(() => {
 // object yet - getPipelineDataSource returns null rather than throwing for
 // that whole family of cases. Either way the surface renders its no-data
 // state rather than an error panel.
+// Size of the export the replay opened, which tells one version of it from
+// another: the Labels tab shows a stored list only when it was made from this
+// version (usePipelineLabels).
+const pipelineDataSize = ref<number | null>(null);
+
 const pipelineReplay = usePipelineReplay({
   openFetcher: async () => {
+    pipelineDataSize.value = null;
     const video = currentVideoObject.value;
     if (!video || !VideoService.isAwsVideo(video)) return null;
     const outputVideoId = String(video.videoId).replace(/^aws:/, '');
     const source = await AwsStorageService.getPipelineDataSource(outputVideoId);
     if (!source) return null;
+    pipelineDataSize.value = source.size;
     // The presigned URL lasts 900 s and the replay stays open for a whole
     // match, so the fetcher asks for a fresh one before it runs out.
     return httpRangeFetcher(
@@ -1062,26 +1074,34 @@ const activityTarget = computed<ActivityTarget | null>(() => {
 });
 
 /**
- * Anonymous and shared-link viewers get no History tab. The RLS policy on
- * activity_events is TO authenticated, so the feed would be empty for them, and
- * an empty tab reads as a bug rather than as a permission.
+ * The sidebar's tabs for this viewer, now. Anonymous and shared-link viewers
+ * get no History tab, and the Labels tab is there only while the Pipeline
+ * output tab shows a replay with data, for every viewer who can open it. See
+ * sidebarTabsFor for why.
  */
-const showHistoryTab = computed(
-  () => !!user.value && !isSharedVideo.value && !isSharedComparison.value
+const sidebarTabs = computed(() =>
+  sidebarTabsFor({
+    signedIn: !!user.value,
+    shared: isSharedVideo.value || isSharedComparison.value,
+    labelsAvailable:
+      hasPipelineSurface.value &&
+      activeSurface.value === 'pipeline' &&
+      pipelineReplay.state.value === 'ready',
+  })
 );
 
 /**
  * Which panel actually renders. `sidebarTab` is what the user picked; this is
- * what survives contact with permissions. Deriving it rather than watching and
- * resetting `sidebarTab` means the blank-sidebar state cannot be rendered even
- * for one frame: when the History tab is not available, the annotations panel
- * is showing, whatever the stored preference says.
+ * what survives contact with the tabs available. Deriving it rather than
+ * watching and resetting `sidebarTab` means the blank-sidebar state cannot be
+ * rendered even for one frame: when the chosen tab is not available, the
+ * annotations panel is showing, whatever the stored preference says.
  *
- * The stored preference is deliberately left alone, so signing back in returns
- * you to the tab you were on.
+ * The stored preference is deliberately left alone, so signing back in, or
+ * returning to the Pipeline output tab, returns you to the tab you were on.
  */
 const activeSidebarPanel = computed<SidebarTab>(() =>
-  showHistoryTab.value ? sidebarTab.value : 'annotations'
+  activePanelFor(sidebarTab.value, sidebarTabs.value)
 );
 
 /**
@@ -1840,6 +1860,53 @@ watch(activeSurface, (surface, previous) => {
   }
 });
 
+// ── Labels tab ───────────────────────────────────────────────────────────────
+
+// The export the replay reads, named as the storage function and the label
+// scan name it: the aws: video id without its prefix. Null for anything that
+// is not a pipeline video.
+const pipelineOutputId = computed(() => {
+  const video = currentVideoObject.value;
+  return video && VideoService.isAwsVideo(video)
+    ? String(video.videoId).replace(/^aws:/, '')
+    : null;
+});
+
+const pipelineLabels = usePipelineLabels({
+  pipelineId: pipelineOutputId,
+  objectSize: pipelineDataSize,
+  service: { fetchLabelScan, requestLabelScan },
+});
+
+// The list is fetched, and if need be scanned, as soon as the replay has data,
+// not when the Labels tab is first opened: the first scan of a match takes
+// about half a minute, and this way it is usually done by the time anyone
+// looks. start() does nothing once it has started, and a new video resets it.
+watch(
+  [pipelineEverOpened, () => pipelineReplay.state.value],
+  ([opened, state]) => {
+    if (opened && state === 'ready') pipelineLabels.start();
+  }
+);
+
+/** The tab name carries a spinner until the list is in. */
+const labelsBusy = computed<SidebarTab[]>(() =>
+  pipelineLabels.state.value === 'ready' || pipelineLabels.state.value === 'failed'
+    ? []
+    : ['labels']
+);
+
+/** The label last clicked, marked in the list until another is. */
+const selectedLabelKey = ref<string | null>(null);
+watch(pipelineOutputId, () => {
+  selectedLabelKey.value = null;
+});
+
+const onLabelSelect = (label: ListedLabel) => {
+  selectedLabelKey.value = label.key;
+  void playFromLabel(pipelineReplay, label.time, drawingCanvasPipeline.disableDrawingMode);
+};
+
 // ── Keyboard shortcuts (extracted composable) ────────────────────────────────
 useDashboardKeyboard({
   playerMode,
@@ -2276,9 +2343,10 @@ watch(
         </div>
 
         <SidebarTabs
-          v-if="showHistoryTab"
+          v-if="sidebarTabs.length > 1"
           v-model="sidebarTab"
-          :tabs="['annotations', 'history']"
+          :tabs="sidebarTabs"
+          :busy="labelsBusy"
         />
 
         <!-- Annotation Panel -->
@@ -2359,7 +2427,7 @@ watch(
         </div>
 
         <div
-          v-if="showHistoryTab"
+          v-if="sidebarTabs.includes('history')"
           v-show="activeSidebarPanel === 'history'"
           class="flex-1 overflow-hidden"
         >
@@ -2367,6 +2435,20 @@ watch(
             :target="activityTarget"
             :active="activeSidebarPanel === 'history'"
             @select-annotation="onHistorySelect"
+          />
+        </div>
+
+        <div
+          v-if="sidebarTabs.includes('labels')"
+          v-show="activeSidebarPanel === 'labels'"
+          class="flex-1 overflow-hidden"
+        >
+          <LabelsPanel
+            :state="pipelineLabels.state.value"
+            :labels="pipelineLabels.labels.value"
+            :selected-key="selectedLabelKey"
+            @select="onLabelSelect"
+            @retry="pipelineLabels.retry()"
           />
         </div>
       </aside>
