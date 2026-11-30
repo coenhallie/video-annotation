@@ -5,6 +5,7 @@ import type {
   QaStatus,
   VideoContext,
 } from './database';
+import type { PipelineLabel } from '@/lib/pipelineLabels/humanLabels';
 
 /**
  * The schema types the Supabase client is built with: the generated ones, with
@@ -36,6 +37,10 @@ type ColumnOverrides = {
     videoContext: VideoContext | null; // annotations_video_context_check
     drawingData: DrawingData | null; // jsonb
     metadata: Record<string, unknown> | null; // jsonb
+  };
+  pipeline_label_scans: {
+    status: 'scanning' | 'done' | 'failed'; // pipeline_label_scans_status_check
+    labels: PipelineLabel[]; // jsonb
   };
 };
 

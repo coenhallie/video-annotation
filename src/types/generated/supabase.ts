@@ -465,6 +465,45 @@ export type Database = {
         }
         Relationships: []
       }
+      pipeline_label_scans: {
+        Row: {
+          error: string | null
+          finishedAt: string | null
+          firstT: number | null
+          labels: Json
+          objectEtag: string | null
+          objectSize: number
+          pipelineId: string
+          scanId: string
+          startedAt: string
+          status: string
+        }
+        Insert: {
+          error?: string | null
+          finishedAt?: string | null
+          firstT?: number | null
+          labels?: Json
+          objectEtag?: string | null
+          objectSize: number
+          pipelineId: string
+          scanId: string
+          startedAt?: string
+          status: string
+        }
+        Update: {
+          error?: string | null
+          finishedAt?: string | null
+          firstT?: number | null
+          labels?: Json
+          objectEtag?: string | null
+          objectSize?: number
+          pipelineId?: string
+          scanId?: string
+          startedAt?: string
+          status?: string
+        }
+        Relationships: []
+      }
       project_folders: {
         Row: {
           created_at: string | null
@@ -748,6 +787,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_pipeline_label_scan: {
+        Args: {
+          p_object_etag: string
+          p_object_size: number
+          p_pipeline_id: string
+        }
+        Returns: string
+      }
       cleanup_old_anonymous_sessions: { Args: never; Returns: undefined }
       get_comment_counts_for_projects: {
         Args: { p_project_ids: string[] }
