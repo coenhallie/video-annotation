@@ -117,6 +117,13 @@ useEscapeToClose(() => props.isVisible, closeModal);
 // Add new entries to the TOP of this array
 const changelogEntries = ref([
   {
+    version: 'Beta v3.41',
+    date: 'November 30, 2026',
+    changes: [
+      'Export on the Pipeline output tab downloads the match\'s full pipeline data (JSONL). The button gives the file size, which runs to a few gigabytes, and your browser saves it straight to disk',
+    ],
+  },
+  {
     version: 'Beta v3.40',
     date: 'November 30, 2026',
     changes: [
