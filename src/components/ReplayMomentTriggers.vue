@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import type { MomentAvailability, ReplayMoment, TeamId } from '@coenhallie/match-tracker';
+import { TOOLBAR_PILL, TOOLBAR_PILL_IDLE, TOOLBAR_PILL_UNAVAILABLE } from './surfaceToolbar';
 
 /**
  * Demo controls for the 2D replay: play any of its moments by hand, at the
@@ -48,9 +49,8 @@ watch(open, (on) => emit('demo', on), { immediate: true });
 
 const can = (moment: ReplayMoment) => props.availability?.[moment] ?? false;
 
-const BUTTON =
-  'flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[10px] font-semibold uppercase tracking-widest ring-1 transition-colors focus-visible:outline-none focus-visible:ring-white/60 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-35';
-const IDLE = 'text-white/80 ring-white/10 hover:text-white enabled:hover:ring-white/30';
+const BUTTON = `${TOOLBAR_PILL} ${TOOLBAR_PILL_UNAVAILABLE}`;
+const IDLE = TOOLBAR_PILL_IDLE;
 </script>
 
 <template>

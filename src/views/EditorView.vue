@@ -25,6 +25,7 @@ import AnnotationQuickPick from '@/components/AnnotationQuickPick.vue';
 import EditorSurfaceTabs from '@/components/EditorSurfaceTabs.vue';
 import PipelineOutputSurface from '@/components/PipelineOutputSurface.vue';
 import ReplayMomentTriggers from '@/components/ReplayMomentTriggers.vue';
+import PipelineDataExport from '@/components/PipelineDataExport.vue';
 import { DEFAULT_PERSON_COLORS } from '@coenhallie/match-tracker';
 import DrawingCanvas from '@/components/DrawingCanvas.vue';
 import { usePipelineReplay } from '@/composables/usePipelineReplay';
@@ -34,6 +35,7 @@ import { activePanelFor, sidebarTabsFor } from '@/utils/sidebarTabs';
 import { endDrawingForLabel, playFromLabel } from '@/utils/labelSeek';
 import { httpRangeFetcher } from '@/lib/pipelineData/rangeFetcher';
 import { AwsStorageService } from '@/services/awsStorageService';
+import { downloadPipelineData } from '@/services/pipelineDataExport';
 import { useLabelCatalog } from '@/composables/useLabelCatalog';
 import { buildAnnotationPayload, stampSnapshotFrame } from '@/utils/annotationPayload';
 import type { DrawingCanvasExpose } from '@/types/component-interfaces';
@@ -1889,6 +1891,22 @@ watch(
   }
 );
 
+// Export, beside the Pipeline output tab: the match's whole data file, through
+// the browser's own download manager (PipelineDataExport). Never rejects, so
+// the button only has to know when it is done.
+async function exportPipelineData(): Promise<void> {
+  const id = pipelineOutputId.value;
+  if (!id) return;
+  try {
+    await downloadPipelineData(id);
+  } catch (err) {
+    notifyError(
+      'Could not export the pipeline data',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
 /** The tab name carries a spinner until the list is in. */
 const labelsBusy = computed<SidebarTab[]>(() =>
   pipelineLabels.state.value === 'ready' || pipelineLabels.state.value === 'failed'
@@ -2145,6 +2163,13 @@ watch(
             :teams="replayTeams"
             @trigger="(moment, team) => pipelineSurfaceRef?.triggerMoment(moment, team)"
             @demo="(on) => (replayDemo = on)"
+          />
+          <!-- Once the replay has found the match's data file. -->
+          <PipelineDataExport
+            v-if="activeSurface === 'pipeline' && pipelineDataSize !== null"
+            class="ml-1.5"
+            :size="pipelineDataSize"
+            :start="exportPipelineData"
           />
         </EditorSurfaceTabs>
         <div class="flex min-h-0 flex-1 items-center justify-center p-2 lg:p-6">
