@@ -1016,6 +1016,29 @@ describe('usePipelineReplay lookback', () => {
     expect(frames(sought.lookback.value)).toEqual(frames(played.lookback.value));
   });
 
+  // The stream now and then sends two or three frames in a row with one
+  // timestamp. The replay shows the last of them, and the others come before
+  // it in the stream, so in the lookback too: the stream's order is by time,
+  // then by frame number.
+  it('ends with the record on screen when the frames before it share its timestamp', async () => {
+    const lines = wideFile(600, 400).split('\n');
+    const shared = JSON.parse(lines[250]!).frame_data[0].frame_uuid[0].timestamp;
+    for (const i of [251, 252]) {
+      const body = JSON.parse(lines[i]!);
+      body.frame_data[0].frame_uuid[0].timestamp = shared;
+      lines[i] = JSON.stringify(body);
+    }
+    const r = usePipelineReplay({ openFetcher: async () => fetcherFor(lines.join('\n')) });
+    await r.load();
+    await r.seek(250 * 0.04);
+    await r.whenIdle();
+
+    const record = r.record.value!;
+    expect(record.frameCount).toBe(457 + 252);
+    expect(frames(r.lookback.value).slice(-4)).toEqual([457 + 249, 457 + 250, 457 + 251, 457 + 252]);
+    expect(r.lookback.value.at(-1)).toBe(record);
+  });
+
   it('lets go of the record and the lookback on dispose', async () => {
     const r = usePipelineReplay({ openFetcher: async () => fetcherFor(text) });
     await r.load();

@@ -1,65 +1,14 @@
-import type { Frame } from '@coenhallie/match-tracker';
+import { parseRecord, type TrackerRecord } from '@coenhallie/match-tracker';
 
-/** One JSONL record, reduced to what the replay and the renderer need. */
-export interface ReplayRecord {
-  /** The pipeline's own frame number. Not zero-based. */
-  frameCount: number;
-  /** Absolute record timestamp in seconds. Not zero-based. */
-  t: number;
-  /** The frame handed to the renderer. */
-  frame: Frame;
-}
-
-/**
- * Read one JSONL line.
- *
- * Two shapes reach this. The stored file holds bare frames; the live socket
- * wraps them as `{ match: ... }` (see DataOutputView.vue:582 in
- * datalabelling-frontend). Accept both so one parser serves either source.
- *
- * `frame_uuid` is dropped from the retained frame. It is a rolling window of
- * roughly nine `{timestamp, uuid}` entries per record, it is the single largest
- * field, and the renderer never reads it. One timestamp is lifted out as `t`
- * before it goes.
- *
- * It must be the LAST entry, not the first. The window holds the last ~9
- * frames, so entry 0 is the OLDEST, about 0.32 s stale, and the final entry is
- * the frame this record actually describes. That is not merely a constant
- * offset that would cancel out of a relative timebase: while the window is
- * still filling at the start of a run it is short, so the lag varies exactly
- * where replay time is measured from.
- *
- * Source: datalabelling's data-analysis project, ingest/labels.py, which uses
- * `float(ts[-1])` and has scanned 32 matches end to end. Measured there on
- * match 1681: at frame 30,426 the window spanned 2619.529 to 2619.848.
- */
-export function readRecord(line: string): ReplayRecord | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object') return null;
-
-  const envelope = parsed as { match?: unknown };
-  const frame = (envelope.match ?? parsed) as Frame;
-
-  const meta = frame.frame_data?.[0] as
-    | { frame_count?: number; frame_uuid?: { timestamp?: number }[] }
-    | undefined;
-  if (!meta || typeof meta.frame_count !== 'number') return null;
-
-  const uuids = meta.frame_uuid;
-  const t = uuids?.[uuids.length - 1]?.timestamp;
-  if (typeof t !== 'number') return null;
-
-  return {
-    frameCount: meta.frame_count,
-    t,
-    frame: { ...frame, frame_data: [{ frame_count: meta.frame_count }] },
-  };
-}
+// A line of the export is read by the match tracker's own `parseRecord`, whole:
+// the stored file holds the pipeline's messages, bare frames or the live
+// socket's `{ match, raw_data }` envelopes, and the tracker reads from one what
+// it reads from the same message on the live stream. Whether the frame is
+// valid, and the names the labeller gave, are in the message's `raw_data`, so
+// nothing is cut from a line before it is parsed. What comes back is the
+// tracker's `TrackerRecord`: `t` from the LAST entry of the `frame_uuid`
+// window, `frameCount`, the frame without `frame_uuid` and `raw_data` (its two
+// largest fields, which nothing draws), and `validity` where the line says it.
 
 /**
  * Parse a byte range into records.
@@ -76,17 +25,17 @@ export function readRecord(line: string): ReplayRecord | null {
 export function parseWindow(
   text: string,
   opts: { startsAtBof: boolean; endsAtEof: boolean }
-): ReplayRecord[] {
+): TrackerRecord[] {
   return parseWindowAt(text, opts).records;
 }
 
 /** A parsed range, with the positions that make it usable as byte bounds. */
 export interface ParsedWindow {
-  records: ReplayRecord[];
+  records: TrackerRecord[];
   /**
    * Where each record's line starts, as an index into the text. Taken from
    * the lines themselves rather than assumed from the first one, so a line
-   * readRecord rejected cannot shift every position after it.
+   * parseRecord rejected cannot shift every position after it.
    */
   offsets: number[];
   /**
@@ -102,7 +51,7 @@ export function parseWindowAt(
   text: string,
   opts: { startsAtBof: boolean; endsAtEof: boolean }
 ): ParsedWindow {
-  const records: ReplayRecord[] = [];
+  const records: TrackerRecord[] = [];
   const offsets: number[] = [];
   // Without `endsAtEof` the text past its last newline is a partial record,
   // so the whole lines stop there. Reading through to the end of the text
@@ -122,7 +71,7 @@ export function parseWindowAt(
     // Blank lines - a trailing newline at EOF among them - hold no record.
     const line = text.slice(pos, lineEnd).trim();
     if (line) {
-      const record = readRecord(line);
+      const record = parseRecord(line);
       if (record) {
         records.push(record);
         offsets.push(pos);

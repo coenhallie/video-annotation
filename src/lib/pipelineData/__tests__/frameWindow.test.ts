@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readRecord, parseWindow, parseWindowAt } from '@/lib/pipelineData/frameWindow';
+import { parseWindow, parseWindowAt } from '@/lib/pipelineData/frameWindow';
 
 const DT = 0.04;
 const WINDOW_SIZE = 9; // matches the real pipeline's rolling window
@@ -40,18 +40,27 @@ function record(
 const WHOLE = { startsAtBof: true, endsAtEof: true };
 const MIDDLE = { startsAtBof: false, endsAtEof: false };
 
-describe('readRecord', () => {
+/**
+ * One line as the window parser reads it: with the match tracker's own
+ * `parseRecord`, so the replay hands the tracker the record the tracker would
+ * have made of the same message on the live stream. Null for a line that is
+ * no record.
+ */
+const read = (line: string) => parseWindow(line, WHOLE)[0] ?? null;
+
+describe('a line of the export', () => {
   it('reads frame count and timestamp', () => {
-    const r = readRecord(record(457, 1208.44));
+    const r = read(record(457, 1208.44));
     expect(r?.frameCount).toBe(457);
     expect(r?.t).toBeCloseTo(1208.44, 5);
   });
 
   it('takes the LAST entry of the window, not the first', () => {
     // A full window where every entry is a distinguishable timestamp. If
-    // readRecord ever regresses to frame_uuid[0], this asserts against the
+    // the parser ever regresses to frame_uuid[0], this asserts against the
     // oldest (stale) entry instead of the newest and fails.
     const line = JSON.stringify({
+      teams: [],
       frame_data: [
         {
           frame_count: 30426,
@@ -64,7 +73,7 @@ describe('readRecord', () => {
         },
       ],
     });
-    const r = readRecord(line);
+    const r = read(line);
     expect(r?.t).toBeCloseTo(2619.848, 5);
     expect(r?.t).not.toBeCloseTo(2619.529, 5);
   });
@@ -75,42 +84,121 @@ describe('readRecord', () => {
     // only holds once the window is full; a partial window is exactly
     // where it breaks. The last entry is still the frame's own timestamp.
     const twoEntries = record(2, 10.08, {}, 2);
-    expect(readRecord(twoEntries)?.t).toBeCloseTo(10.08, 5);
+    expect(read(twoEntries)?.t).toBeCloseTo(10.08, 5);
 
     const oneEntry = record(1, 10.0, {}, 1);
-    expect(readRecord(oneEntry)?.t).toBeCloseTo(10.0, 5);
+    expect(read(oneEntry)?.t).toBeCloseTo(10.0, 5);
   });
 
   it('unwraps a { match: ... } envelope', () => {
     const wrapped = JSON.stringify({ match: JSON.parse(record(12, 5)) });
-    expect(readRecord(wrapped)?.frameCount).toBe(12);
+    expect(read(wrapped)?.frameCount).toBe(12);
   });
 
   it('drops frame_uuid from the retained frame but keeps frame_count', () => {
-    const r = readRecord(record(9, 1));
+    const r = read(record(9, 1));
     expect(r?.frame.frame_data?.[0]).toEqual({ frame_count: 9 });
   });
 
-  it('returns null for malformed JSON', () => {
-    expect(readRecord('{ not json')).toBeNull();
+  it('is no record when the JSON is malformed', () => {
+    expect(read('{ not json')).toBeNull();
   });
 
-  it('returns null when the record carries no frame_data', () => {
-    expect(readRecord(JSON.stringify({ teams: [] }))).toBeNull();
+  it('is no record without frame_data', () => {
+    expect(read(JSON.stringify({ teams: [] }))).toBeNull();
   });
 
-  it('returns null when frame_uuid is missing', () => {
+  it('is no record when frame_uuid is missing', () => {
     const line = JSON.stringify({
+      teams: [],
       frame_data: [{ frame_count: 1 }],
     });
-    expect(readRecord(line)).toBeNull();
+    expect(read(line)).toBeNull();
   });
 
-  it('returns null when frame_uuid is empty', () => {
+  it('is no record when frame_uuid is empty', () => {
     const line = JSON.stringify({
+      teams: [],
       frame_data: [{ frame_count: 1, frame_uuid: [] }],
     });
-    expect(readRecord(line)).toBeNull();
+    expect(read(line)).toBeNull();
+  });
+
+  // The tracker's parser draws no frame without its teams, so the replay has
+  // no record of one either: the index and the label scan skip the line alike.
+  it('is no record without teams', () => {
+    const { teams: _teams, ...rest } = JSON.parse(record(1, 10));
+    expect(read(JSON.stringify(rest))).toBeNull();
+  });
+});
+
+/**
+ * What the pipeline says beside the frame, in the message's `raw_data`:
+ * whether the camera could see the match for it, and the names the labeller
+ * gave. The tracker holds an invalid frame on the last valid one's positions
+ * and names a carded player from here, in replay as on the live stream, so a
+ * stored line has to be read whole.
+ */
+describe('a stored line read whole', () => {
+  const RAW_DATA = {
+    source_frame: { frame_state: 'invalid' },
+    agentic: { lookahead: { next_invalid_in_s: 0, next_valid_in_s: 3.2, horizon_s: 10 } },
+    labels: {
+      human_label: {
+        uuid: 'label-1',
+        frame_match: 'current',
+        action_name: 'Player yellow card',
+        obj: 'player',
+        items: { is_home: 1, team_id: 807, team_name: 'Ajax', player_name: 'Lando Fring', number: 9 },
+      },
+    },
+  };
+  /** The label's own entry in the frame, which carries no name. */
+  const CARD = {
+    action_type: 'Player yellow card',
+    action_origin: 'human',
+    uuid: 'label-1',
+    team_id: 807,
+    player_number: 9,
+  };
+  const frame = () => JSON.parse(record(457, 1208.44, { state: { actions: [CARD] } }));
+
+  const VALIDITY = { invalid: true, nextInvalidInS: 0, nextValidInS: 3.2, horizonS: 10 };
+  const NAMED = { ...CARD, player_name: 'Lando Fring', team_name: 'Ajax', is_home: 1 };
+
+  it('reads the validity and the labeller’s names from an envelope line with raw_data', () => {
+    const line = JSON.stringify({
+      uuid: 'm-1',
+      timestamp: 1208.44,
+      frame_id: 457,
+      match: frame(),
+      raw_data: RAW_DATA,
+    });
+    const r = read(line);
+    expect(r?.frameCount).toBe(457);
+    expect(r?.validity).toEqual(VALIDITY);
+    expect(r?.frame.state?.actions).toEqual([NAMED]);
+  });
+
+  it('reads the same from a bare line with raw_data at its top level', () => {
+    const line = JSON.stringify({ ...frame(), raw_data: RAW_DATA });
+    const r = read(line);
+    expect(r?.frameCount).toBe(457);
+    expect(r?.validity).toEqual(VALIDITY);
+    expect(r?.frame.state?.actions).toEqual([NAMED]);
+  });
+
+  // 2 to 9 kB a record, and the replay holds minutes of records.
+  it('keeps raw_data out of the frame of a bare line', () => {
+    const r = read(JSON.stringify({ ...frame(), raw_data: RAW_DATA }));
+    expect(r?.frameCount).toBe(457);
+    expect(r?.frame).not.toHaveProperty('raw_data');
+  });
+
+  it('says nothing of validity for a line without raw_data, as older exports are', () => {
+    const r = read(record(457, 1208.44));
+    expect(r).not.toBeNull();
+    expect(r).not.toHaveProperty('validity');
   });
 });
 

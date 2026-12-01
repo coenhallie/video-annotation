@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, type Ref, type ShallowRef } from 'vue';
-import { REPLAY_LOOKBACK_S } from '@coenhallie/match-tracker';
-import { parseWindowAt, type ReplayRecord } from '@/lib/pipelineData/frameWindow';
+import { REPLAY_LOOKBACK_S, type TrackerRecord } from '@coenhallie/match-tracker';
+import { parseWindowAt } from '@/lib/pipelineData/frameWindow';
 import {
   buildIndex,
   estimateOffset,
@@ -19,15 +19,19 @@ export interface PipelineReplay {
   fps: Ref<number>;
   isPlaying: Ref<boolean>;
   /** The record on screen, or null before the first one is shown. */
-  record: Readonly<ShallowRef<ReplayRecord | null>>;
+  record: Readonly<ShallowRef<TrackerRecord | null>>;
   /**
    * The records held from REPLAY_LOOKBACK_S before the record on screen up to
-   * it, one per frame and in time order, ending with that record: what the
-   * match tracker works the phase and the ball trail out from. A new array
-   * only when the record changes or a window brings records into it, as the
-   * tracker works them out again whenever it changes.
+   * it, one per frame and in the stream's order (by time, then by frame
+   * number), ending with that record. The match tracker takes each of them in
+   * once, as it takes a live stream's messages: on a seek they are the history
+   * a viewer joins with (the phase, the ball trail, the positions an invalid
+   * frame is held on), and in playback they are the records the display
+   * stepped over, whose labels still play. A new array only when the record
+   * changes or a window brings records into it, as the tracker reads an array
+   * again only when it is another one.
    */
-  lookback: Readonly<ShallowRef<readonly ReplayRecord[]>>;
+  lookback: Readonly<ShallowRef<readonly TrackerRecord[]>>;
   /**
    * True while the pitch is waiting on data: a seek has not found its frame
    * yet, or playback has run into a stretch that is still loading and is
@@ -53,15 +57,15 @@ interface LoadedWindow {
    * where the window after this one picks up. The file size at EOF.
    */
   nextOffset: number;
-  records: ReplayRecord[];
+  records: TrackerRecord[];
 }
 
 /** One range read, parsed, with the byte positions that bound it. */
 interface WindowRead {
   from: number;
   end: number;
-  first: ReplayRecord;
-  last: ReplayRecord;
+  first: TrackerRecord;
+  last: TrackerRecord;
   firstOffset: number;
   lastOffset: number;
   win: LoadedWindow;
@@ -164,8 +168,8 @@ export function usePipelineReplay(opts: {
   const fps = ref(25);
   const isPlaying = ref(false);
   // Shallow: the records are large, and go to the tracker as they are.
-  const record = shallowRef<ReplayRecord | null>(null);
-  const lookback = shallowRef<readonly ReplayRecord[]>([]);
+  const record = shallowRef<TrackerRecord | null>(null);
+  const lookback = shallowRef<readonly TrackerRecord[]>([]);
   const state = ref<ReplayState>('idle');
   const error = ref<string | null>(null);
 
@@ -205,7 +209,7 @@ export function usePipelineReplay(opts: {
     return Math.max(index.meanRecordBytes * 2, Math.round(perSecond * windowSeconds));
   }
 
-  function findIn(win: LoadedWindow, target: number): ReplayRecord | null {
+  function findIn(win: LoadedWindow, target: number): TrackerRecord | null {
     const records = win.records;
     const firstRecord = records[0];
     const lastRecord = records[records.length - 1];
@@ -227,7 +231,7 @@ export function usePipelineReplay(opts: {
   /** The cached record for a time, and the window holding it. */
   function findCached(
     target: number
-  ): { win: LoadedWindow; record: ReplayRecord } | null {
+  ): { win: LoadedWindow; record: TrackerRecord } | null {
     for (const win of windows) {
       const record = findIn(win, target);
       if (record) return { win, record };
@@ -331,7 +335,7 @@ export function usePipelineReplay(opts: {
     target: number,
     startEpoch: number,
     signal: AbortSignal
-  ): Promise<{ record: ReplayRecord; read: WindowRead } | null> {
+  ): Promise<{ record: TrackerRecord; read: WindowRead } | null> {
     if (!index) return null;
     const probeBytes = Math.max(SEEK_PROBE_BYTES, index.meanRecordBytes * 2);
     let lo = 0;
@@ -420,7 +424,7 @@ export function usePipelineReplay(opts: {
   function bring(
     target: number,
     startEpoch: number,
-    onLocated?: (record: ReplayRecord) => void
+    onLocated?: (record: TrackerRecord) => void
   ): Foreground {
     foreground?.controller.abort();
     const controller = new AbortController();
@@ -468,12 +472,15 @@ export function usePipelineReplay(opts: {
   /**
    * The cached records from REPLAY_LOOKBACK_S before `at` up to it, one per
    * frame, with `at` itself standing for its frame: a cached window holds its
-   * own copy of the record shown. The array is kept when it would hold the
-   * same frames, so the tracker is not made to work them out again.
+   * own copy of the record shown. In the stream's order, by time and then by
+   * frame number: the stream now and then sends two or three frames in a row
+   * with one timestamp, of which `at` is the last (findIn). The array is kept
+   * when it would hold the same frames, so the tracker is not made to read
+   * them again.
    */
-  function setLookback(at: ReplayRecord): void {
+  function setLookback(at: TrackerRecord): void {
     const from = at.t - REPLAY_LOOKBACK_S;
-    const byFrame = new Map<number, ReplayRecord>([[at.frameCount, at]]);
+    const byFrame = new Map<number, TrackerRecord>([[at.frameCount, at]]);
     for (const win of windows) {
       for (const r of win.records) {
         if (r.frameCount !== at.frameCount && r.t >= from && r.t <= at.t) {
@@ -481,7 +488,7 @@ export function usePipelineReplay(opts: {
         }
       }
     }
-    const next = [...byFrame.values()].sort((a, b) => a.t - b.t);
+    const next = [...byFrame.values()].sort((a, b) => a.t - b.t || a.frameCount - b.frameCount);
     const was = lookback.value;
     const same =
       was.length === next.length &&
@@ -490,7 +497,7 @@ export function usePipelineReplay(opts: {
     if (!same) lookback.value = next;
   }
 
-  function show(next: ReplayRecord): void {
+  function show(next: TrackerRecord): void {
     // The clock ticks at display rate, faster than records arrive, so most
     // ticks show the record already on screen: nothing about it has changed.
     // When the history behind it does, readWindow sets the lookback again.

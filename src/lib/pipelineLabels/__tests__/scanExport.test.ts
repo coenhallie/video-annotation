@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { scanExport, type ScanSource } from '../scanExport';
+import { buildIndex } from '../../pipelineData/jsonlIndex';
+import { fetcherFor } from '../../pipelineData/__tests__/taperedFixture';
 import { human, labelLine } from './labelFixture';
 
 const encoder = new TextEncoder();
@@ -75,9 +77,68 @@ describe('scanExport', () => {
     }
   });
 
-  it('takes firstT from the first line readRecord accepts', async () => {
+  it('takes firstT from the first line that is a record', async () => {
     const { source } = sourceFor(['{"not":"a record"}', ...LINES].join('\n'));
     await expect(scanExport(source)).resolves.toEqual(EXPECTED);
+  });
+
+  // A label's time on the replay's clock is `t - firstT`, so the scan and the
+  // replay's index have to agree on which line is the first record. A frame
+  // without teams is one the tracker's parser does not take.
+  it('starts its clock at the record the replay’s index starts at', async () => {
+    const { teams: _teams, ...noTeams } = JSON.parse(labelLine({ frameCount: 456, t: 1200 }));
+    const text = [JSON.stringify(noTeams), ...LINES].join('\n') + '\n';
+    const index = await buildIndex(fetcherFor(text));
+    const { source } = sourceFor(text);
+    const scan = await scanExport(source);
+    expect(scan.firstT).toBe(1208.4);
+    expect(index.first.t).toBe(1208.4);
+  });
+
+  // The labelling tool's names reach the export only in the message's
+  // `raw_data`, never in the label's own entry in `state.actions`.
+  describe('a label on a line that carries raw_data', () => {
+    const CARD = human('Player yellow card', { uuid: 'label-1', team_id: 807, player_number: 9 });
+    const RAW_DATA = {
+      source_frame: { frame_state: 'valid' },
+      labels: {
+        // Every record names the last label before it: "human" is on every line.
+        last_human_label: { uuid: 'label-0', age_s: 12.5 },
+        human_label: {
+          uuid: 'label-1',
+          frame_match: 'current',
+          action_name: 'Player yellow card',
+          obj: 'player',
+          items: { is_home: 1, team_id: 807, team_name: 'Ajax', player_name: 'Lando Fring', number: 9 },
+        },
+      },
+    };
+    const NAMED = {
+      action_type: 'Player yellow card',
+      action_origin: 'human',
+      uuid: 'label-1',
+      team_id: 807,
+      player_number: 9,
+      player_name: 'Lando Fring',
+      team_name: 'Ajax',
+      is_home: 1,
+    };
+
+    it.each([
+      ['in the stream’s envelope', true],
+      ['at the top level of a bare line', false],
+    ])('is stored with the names the labeller gave, raw_data %s', async (_where, envelope) => {
+      const file = [
+        labelLine({ frameCount: 457, t: 1208.4, envelope }),
+        labelLine({ frameCount: 458, t: 1210, actions: [CARD], rawData: RAW_DATA, envelope }),
+        labelLine({ frameCount: 459, t: 1210.04, envelope }),
+      ].join('\n');
+      const { source } = sourceFor(file);
+      await expect(scanExport(source)).resolves.toEqual({
+        firstT: 1208.4,
+        labels: [{ t: 1210, frameCount: 458, action: NAMED }],
+      });
+    });
   });
 
   it('reads a last line with no trailing newline', async () => {

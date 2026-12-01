@@ -1,4 +1,5 @@
-import { parseWindow, type ReplayRecord } from './frameWindow';
+import type { TrackerRecord } from '@coenhallie/match-tracker';
+import { parseWindow } from './frameWindow';
 
 /** How much to read for each probe. Comfortably more than one record. */
 export const PROBE_BYTES = 65536;
@@ -66,7 +67,7 @@ export interface JsonlIndex {
   entries: [IndexEntry, ...IndexEntry[]];
 }
 
-function entryFrom(record: ReplayRecord, offset: number): IndexEntry {
+function entryFrom(record: TrackerRecord, offset: number): IndexEntry {
   return { offset, frameCount: record.frameCount, t: record.t };
 }
 
