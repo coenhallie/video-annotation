@@ -1,4 +1,4 @@
-import { readRecord } from '../pipelineData/frameWindow';
+import { parseRecord } from '@coenhallie/match-tracker';
 import { LabelRunCollector, type PipelineLabel } from './humanLabels';
 
 /**
@@ -47,11 +47,17 @@ function concat(parts: Uint8Array[], last: Uint8Array): Uint8Array {
  * is where a broken read resumes, and the partial line is thrown away and read
  * again whole, so a resume can neither skip nor repeat a record.
  *
- * The first record `readRecord` accepts gives `firstT`, the same record the
- * replay's index starts its clock from (`buildIndex` reads it the same way), so
+ * A line is read by the match tracker's own `parseRecord`, whole, as the
+ * replay reads it (frameWindow.ts), so a label is listed as the pitch plays it:
+ * with the names the labeller gave, which are in the line's `raw_data`.
+ *
+ * The first line that is a record gives `firstT`, the same record the replay's
+ * index starts its clock from (`buildIndex` reads it with the same parser), so
  * `t - firstT` is a label's time on the replay's clock. After it, a line is
- * parsed only when it may hold a human label; on a full match that is a few
- * hundred lines out of over a hundred thousand.
+ * parsed only when it may hold a human label: on a full match without
+ * `raw_data` that is a few hundred lines out of over a hundred thousand. Where
+ * every line's `raw_data` names the last human label before it, as the live
+ * stream's does (`labels.last_human_label`), every line may, and is parsed.
  */
 export async function scanExport(
   source: ScanSource,
@@ -71,12 +77,12 @@ export async function scanExport(
     // every run as it is.
     if (!text) return;
     if (firstT === null) {
-      const record = readRecord(text);
+      const record = parseRecord(text);
       if (record) firstT = record.t;
       collector.push(record);
       return;
     }
-    collector.push(MAY_HOLD_HUMAN_LABEL.test(text) ? readRecord(text) : null);
+    collector.push(MAY_HOLD_HUMAN_LABEL.test(text) ? parseRecord(text) : null);
   };
 
   for (;;) {

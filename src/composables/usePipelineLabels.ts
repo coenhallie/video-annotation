@@ -24,7 +24,12 @@ export interface ListedLabel {
   key: string;
   /** Seconds on the replay's clock. */
   time: number;
-  /** The `action_type` exactly as the export has it, as the pitch shows it. */
+  /**
+   * The `action_type` exactly as the export has it. The pitch writes the same
+   * label in words since tracker 0.33.0, so the two can differ in case and
+   * punctuation: "Corner kick - Bottom left" is "Corner kick bottom left"
+   * there.
+   */
   text: string;
 }
 

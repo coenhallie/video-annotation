@@ -9,8 +9,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue';
 import PipelineOutputSurface from '@/components/PipelineOutputSurface.vue';
 import type { PipelineReplay } from '@/composables/usePipelineReplay';
-import type { ReplayRecord } from '@/lib/pipelineData/frameWindow';
-import type { MatchTrackerInstance } from '@coenhallie/match-tracker';
+import type { MatchTrackerInstance, TrackerRecord } from '@coenhallie/match-tracker';
 
 const { made, createMatchTracker } = vi.hoisted(() => {
   const made: unknown[] = [];
@@ -56,10 +55,10 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const record: ReplayRecord = {
+const record: TrackerRecord = {
   frameCount: 457,
   t: 1000,
-  frame: { teams: [], balls: [], frame_data: [{ frame_count: 457 }] } as unknown as ReplayRecord['frame'],
+  frame: { teams: [], balls: [], frame_data: [{ frame_count: 457 }] } as unknown as TrackerRecord['frame'],
 };
 
 const replay = () =>
@@ -70,8 +69,8 @@ const replay = () =>
     totalFrames: ref(3000),
     fps: ref(25),
     isPlaying: ref(false),
-    record: shallowRef<ReplayRecord | null>(record),
-    lookback: shallowRef<readonly ReplayRecord[]>([record]),
+    record: shallowRef<TrackerRecord | null>(record),
+    lookback: shallowRef<readonly TrackerRecord[]>([record]),
     buffering: ref(false),
     state: ref('ready'),
     error: ref(null),

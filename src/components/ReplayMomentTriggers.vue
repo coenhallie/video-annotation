@@ -8,8 +8,8 @@ import type { MomentAvailability, ReplayMoment, TeamId } from '@coenhallie/match
  * replay so a recording of it leaves them out. Hidden until "Demo" is turned
  * on, which the browser remembers.
  *
- * Pairs with the layers menu: switching a moment's layer off stops it playing
- * by itself, and these then decide when it plays.
+ * A moment still plays by itself as well, on its label: the tracker has had
+ * no layers menu to switch one off with since 0.32.0.
  */
 
 const props = defineProps<{

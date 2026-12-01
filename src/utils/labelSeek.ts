@@ -3,7 +3,9 @@ import type { PipelineReplay } from '@/composables/usePipelineReplay';
 /**
  * Seconds of play before a label. The match tracker plays a labelled moment
  * only when playback runs into its label, never on a seek, so the jump lands
- * early and plays into it, and the animation can be seen coming in.
+ * early and plays into it, and the animation can be seen coming in. A goal
+ * comes later still: since tracker 0.33.0 it waits for its scorer's label, up
+ * to 6 s of play after its own, as on the live stream.
  */
 export const LABEL_LEAD_S = 5;
 
