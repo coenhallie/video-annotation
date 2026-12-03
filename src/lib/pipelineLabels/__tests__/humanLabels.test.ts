@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { readRecord, type ReplayRecord } from '../../pipelineData/frameWindow';
+import { parseRecord, type TrackerRecord } from '@coenhallie/match-tracker';
 import { humanActionsOf, LabelRunCollector } from '../humanLabels';
 import { human, labelLine } from './labelFixture';
 
-function record(o: Parameters<typeof labelLine>[0]): ReplayRecord {
-  const r = readRecord(labelLine(o));
+function record(o: Parameters<typeof labelLine>[0]): TrackerRecord {
+  const r = parseRecord(labelLine(o));
   if (!r) throw new Error('fixture line is not a record');
   return r;
 }
@@ -47,7 +47,7 @@ describe('humanActionsOf', () => {
 
   it('tolerates a record without state actions', () => {
     const r = record({ frameCount: 1, t: 10 });
-    const bare = { ...r, frame: { ...r.frame, state: undefined } } as unknown as ReplayRecord;
+    const bare = { ...r, frame: { ...r.frame, state: undefined } } as unknown as TrackerRecord;
     expect(humanActionsOf(bare)).toEqual([]);
   });
 });

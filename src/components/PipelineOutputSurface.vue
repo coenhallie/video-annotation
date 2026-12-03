@@ -13,21 +13,26 @@ import { replayDrawingFrame } from '@/utils/timelineBinding';
  * replay mode, fed the replay's clock and records, so this app and the
  * match share site draw the same, versioned picture.
  *
+ * Since 0.33.0 the widget's replay mode follows its live mode's rules, and
+ * match share's live page is the reference: the same match looks and behaves
+ * the same here as it did there, and only the data may differ. So the records
+ * are the widget's own (its `parseRecord`, on the whole stored line: see
+ * frameWindow.ts), and the options are the ones match share passes (below).
+ *
  * The widget owns the pitch and everything on it: the moments, the
- * attacking/defending row above it, the view (which only its animations
- * zoom: there is no zoom or pan by hand since 0.12.0), sizing and the pixel
- * ratio, and its fonts and icons. Its layers menu is off: every viewer sees
- * the widget's default layers, and choosing them is left to the tracker's
- * playground. This component keeps what the widget leaves to its host:
- * loading, the empty and error states, the transport and the frame badge,
- * the drawing layer over the pitch, and the context menu.
+ * attacking/defending row above it, the view (which only its animations zoom:
+ * there is no zoom or pan by hand since 0.12.0), sizing and the pixel ratio,
+ * and its fonts and icons. It has no layers menu since 0.32.0, so every layer
+ * shows, as on match share. This component keeps what the widget leaves to its
+ * host: loading, the empty and error states, the transport and the frame
+ * badge, the drawing layer over the pitch, and the context menu.
  *
  * The transport, the frame badge and the drawing layer all go in the
  * tracker's overlay, which lies exactly over the pitch. Top to bottom:
  *
  *   the drawing layer, in drawing mode (DrawingCanvas: z-index 100)
  *   the drawing layer, otherwise (z-index 40, and no pointer events)
- *   the widget's phase row
+ *   the widget's phase row and, in developer mode, its badge
  *   this HUD (the transport, the frame badge)
  *   the pitch
  *
@@ -50,17 +55,42 @@ const props = defineProps<{
    */
   drawing?: boolean;
   /**
-   * The tracker's developer mode (its debug and aiLabels options): a badge
-   * over the pitch while the pipeline has lost track of players, and the AI's
-   * labels in the bottom-left text beside the human ones. Off unless a caller
-   * turns it on: the editor's Demo switch for it went with the Demo controls
-   * in v3.42, since moments are now played by hand only in the tracker's
-   * playground.
+   * The tracker's developer mode, as match share's `?mode=developer` is (its
+   * debug and aiLabels options): a badge over the pitch while the pipeline has
+   * lost track of players, while the frame on screen is invalid and while a
+   * replay of an earlier moment plays, and the AI's labels in the bottom-left
+   * text beside the human ones. Off unless a caller turns it on: the editor's
+   * Demo switch for it went with the Demo controls in v3.42, since moments are
+   * now played by hand only in the tracker's playground.
    */
   debug?: boolean;
 }>();
 
 const emit = defineEmits<{ (e: 'context-menu', ev: MouseEvent): void }>();
+
+/** The language of the page, which the tracker's own text follows. */
+const LOCALE = 'en';
+
+/**
+ * The language of the words the moments write on the pitch ("GOAL", "FOUL"
+ * and the rest), as match share works it out: English for viewers until the
+ * translation is approved, the page's language in developer mode.
+ */
+const momentLocale = (language: string, developer: boolean) => (developer ? language : 'en');
+
+/**
+ * What follows developer mode, as match share passes it: the badge, the AI's
+ * labels, and the moments' language. Match share reads its developer mode
+ * once; here a caller may turn it on and off while the replay is up, so these
+ * are set again when it changes.
+ */
+function developerOptions(developer: boolean) {
+  return {
+    momentLocale: momentLocale(LOCALE, developer),
+    debug: developer,
+    aiLabels: developer,
+  } satisfies Partial<MatchTrackerOptions>;
+}
 
 /**
  * The teams as the tracker takes them. Without a match in the title, the
@@ -87,16 +117,14 @@ watch(
   hostRef,
   (host, _old, onCleanup) => {
     if (!host) return;
+    // Match share's options (its PitchView.vue), but for the mode. No
+    // formatAction: the tracker writes the bottom-left action text in words
+    // by itself, as match share's own function did.
     const made = createMatchTracker(host, {
       mode: 'replay',
-      locale: 'en',
-      // No LAYERS button or menu. The widget then neither reads nor writes a
-      // kept choice, so a choice someone saved under the old menu
-      // (perspecto.replayLayers) no longer applies either.
-      layersMenu: false,
+      locale: LOCALE,
       teams: teamsFor(props.teamNames),
-      debug: props.debug ?? false,
-      aiLabels: props.debug ?? false,
+      ...developerOptions(props.debug ?? false),
     });
     tracker.value = made;
     onCleanup(() => {
@@ -110,7 +138,7 @@ watch(
 
 watch(
   () => props.debug,
-  (debug) => tracker.value?.setOptions({ debug: debug ?? false, aiLabels: debug ?? false })
+  (debug) => tracker.value?.setOptions(developerOptions(debug ?? false))
 );
 
 // Compared name by name: the editor hands over a new array on every render.

@@ -1,17 +1,20 @@
-import type { ReplayRecord } from '../pipelineData/frameWindow';
+import type { TrackerRecord } from '@coenhallie/match-tracker';
 
 // Relative imports only in this directory: the label scan's Netlify function
 // bundles these files with esbuild, which does not know the app's `@/` alias.
 
 /** One human label in a pipeline export, as the label scan stores it. */
 export interface PipelineLabel {
-  /** Absolute time of the record the label is on, as `readRecord` reads it. */
+  /** Absolute time of the record the label is on, as the tracker's `parseRecord` reads it. */
   t: number;
   /** That record's `frame_count`. */
   frameCount: number;
   /**
-   * The action object exactly as the export has it, extra keys included, so a
-   * later column (the team, the player) needs no new scan.
+   * The label's entry in `state.actions` as the tracker's `parseRecord` gives
+   * it: every key the export has, so a later column (the team, the player)
+   * needs no new scan, and, where the line carries `raw_data`, the names the
+   * labeller gave (`player_name`, `player_name_out`, `team_name`) and the
+   * team's side (`is_home`), which the export has nowhere else.
    */
   action: Record<string, unknown>;
 }
@@ -29,7 +32,7 @@ export interface PipelineLabel {
  * `"None"` type is kept: the tracker treats it as a human label and prints
  * "None" bottom left, so leaving it out would make the two disagree.
  */
-export function humanActionsOf(record: ReplayRecord): Array<Record<string, unknown>> {
+export function humanActionsOf(record: TrackerRecord): Array<Record<string, unknown>> {
   const actions: unknown = record.frame.state?.actions;
   if (!Array.isArray(actions)) return [];
   return actions.filter(
@@ -61,7 +64,7 @@ export class LabelRunCollector {
    * line the scan did not need to parse, or one that is not a record). Either
    * way the previous record's runs end there.
    */
-  push(record: ReplayRecord | null): void {
+  push(record: TrackerRecord | null): void {
     const now = new Set<string>();
     if (record) {
       for (const action of humanActionsOf(record)) {

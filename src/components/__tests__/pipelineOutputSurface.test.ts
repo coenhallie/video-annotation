@@ -10,11 +10,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue';
 import PipelineOutputSurface from '@/components/PipelineOutputSurface.vue';
 import type { PipelineReplay, ReplayState } from '@/composables/usePipelineReplay';
-import type { ReplayRecord } from '@/lib/pipelineData/frameWindow';
 import type {
   MatchTrackerOptions,
   MomentAvailability,
   TrackerEvents,
+  TrackerRecord,
 } from '@coenhallie/match-tracker';
 
 interface FakeTracker {
@@ -88,10 +88,10 @@ vi.mock('@coenhallie/match-tracker', async (importOriginal) => ({
   createMatchTracker,
 }));
 
-const record = (frameCount: number, t = 1000): ReplayRecord => ({
+const record = (frameCount: number, t = 1000): TrackerRecord => ({
   frameCount,
   t,
-  frame: { teams: [], balls: [], frame_data: [{ frame_count: frameCount }] } as unknown as ReplayRecord['frame'],
+  frame: { teams: [], balls: [], frame_data: [{ frame_count: frameCount }] } as unknown as TrackerRecord['frame'],
 });
 
 function fakeReplay(state: ReplayState, message: string | null = null) {
@@ -103,8 +103,8 @@ function fakeReplay(state: ReplayState, message: string | null = null) {
     totalFrames: ref(3000),
     fps: ref(25),
     isPlaying: ref(false),
-    record: shallowRef<ReplayRecord | null>(state === 'ready' ? first : null),
-    lookback: shallowRef<readonly ReplayRecord[]>(state === 'ready' ? [first] : []),
+    record: shallowRef<TrackerRecord | null>(state === 'ready' ? first : null),
+    lookback: shallowRef<readonly TrackerRecord[]>(state === 'ready' ? [first] : []),
     buffering: ref(false),
     state: ref(state),
     error: ref(message),
@@ -265,14 +265,46 @@ describe('PipelineOutputSurface', () => {
       expect(createMatchTracker).toHaveBeenCalledOnce();
       const { host, options } = tracker();
       expect(at(m.root, 'pipeline-tracker')).toBe(host);
-      expect(options).toMatchObject({ mode: 'replay', locale: 'en' });
+      expect(options.mode).toBe('replay');
       m.unmount();
     });
 
-    it('shows no layers menu, so every viewer sees the same layers', async () => {
+    // The tracker has to look and behave the same on every platform, and
+    // match share's live page is the reference: but for the mode, this is
+    // what its PitchView.vue passes, with the debug prop standing for its
+    // developer mode. Nothing else is passed: no formatAction (the tracker writes the
+    // action text in words by itself, as match share's own function did), and
+    // no layers menu or storage key, which the tracker no longer has.
+    it.each([
+      ['off', false],
+      ['on', true],
+    ])('passes the options match share passes, with developer mode %s', async (_mode, debug) => {
+      const m = mount(fakeReplay('ready'), { teamNames: ['Ajax', 'PSV'], debug });
+      await nextTick();
+      expect(tracker().options).toStrictEqual({
+        mode: 'replay',
+        locale: 'en',
+        // The moments' words stay English for viewers, and follow the page's
+        // language in developer mode: both are English here.
+        momentLocale: 'en',
+        teams: { home: { name: 'Ajax' }, away: { name: 'PSV' } },
+        debug,
+        aiLabels: debug,
+      });
+      m.unmount();
+    });
+
+    it('passes the same options when the editor says nothing about developer mode', async () => {
       const m = mount(fakeReplay('ready'));
       await nextTick();
-      expect(tracker().options.layersMenu).toBe(false);
+      expect(tracker().options).toStrictEqual({
+        mode: 'replay',
+        locale: 'en',
+        momentLocale: 'en',
+        teams: { home: {}, away: {} },
+        debug: false,
+        aiLabels: false,
+      });
       m.unmount();
     });
 
@@ -290,7 +322,10 @@ describe('PipelineOutputSurface', () => {
       m.unmount();
     });
 
-    it('turns the tracker’s developer badge and AI labels on and off with Demo', async () => {
+    // Match share reads its developer mode once, at mount. Here a caller may
+    // turn it on and off while the replay is up, so everything that follows it
+    // is set again: the badge, the AI's labels and the moments' language.
+    it('turns the tracker’s developer badge and AI labels on and off with debug', async () => {
       const m = mount(fakeReplay('ready'));
       await nextTick();
       expect(tracker().options.debug).toBe(false);
@@ -298,7 +333,11 @@ describe('PipelineOutputSurface', () => {
       m.debug.value = true;
       await nextTick();
       await nextTick();
-      expect(tracker().setOptions).toHaveBeenLastCalledWith({ debug: true, aiLabels: true });
+      expect(tracker().setOptions).toHaveBeenLastCalledWith({ debug: true, aiLabels: true, momentLocale: 'en' });
+      m.debug.value = false;
+      await nextTick();
+      await nextTick();
+      expect(tracker().setOptions).toHaveBeenLastCalledWith({ debug: false, aiLabels: false, momentLocale: 'en' });
       m.unmount();
 
       const on = mount(fakeReplay('ready'), { debug: true });
@@ -442,7 +481,7 @@ describe('PipelineOutputSurface', () => {
     // The transport, the frame badge and the buffering spinner sit in the
     // tracker's overlay, which lies exactly over the pitch: on the pitch, not
     // in the black band it is letterboxed in, and under the widget's own HUD
-    // (its phase row) and the drawing layer, as on master.
+    // (its phase row and developer badge) and the drawing layer, as on master.
     it('sits in the tracker’s overlay, marked to keep moments running', async () => {
       const m = mount(fakeReplay('ready'));
       await settled();
