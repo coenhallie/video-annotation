@@ -41,7 +41,7 @@ defineEmits<{
     >
       <!-- The word is dropped first on a narrow screen; the number is the part
            that carries information. -->
-      <span class="hidden sm:inline">BETA </span>v3.42
+      <span class="hidden sm:inline">BETA </span>v3.43
     </button>
 
     <div class="ml-auto flex min-w-0 items-center gap-3 sm:gap-4">

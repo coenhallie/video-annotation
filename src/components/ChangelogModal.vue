@@ -117,6 +117,14 @@ useEscapeToClose(() => props.isVisible, closeModal);
 // Add new entries to the TOP of this array
 const changelogEntries = ref([
   {
+    version: 'Beta v3.43',
+    date: 'December 3, 2026',
+    changes: [
+      'The 2D replay now behaves as the match share live page does: a goal waits up to 6 seconds for its scorer, a label that falls between two drawn frames still plays its moment, frames the pipeline marks invalid are held, replays of earlier moments play while the camera is away, and the action text in the bottom left is written in words',
+      'Export in the top bar, and the replay without the Demo controls or the Layers menu (v3.41 and v3.42), are back after the December 1 update left them out',
+    ],
+  },
+  {
     version: 'Beta v3.42',
     date: 'November 30, 2026',
     changes: [
