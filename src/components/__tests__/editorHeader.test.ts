@@ -25,6 +25,11 @@ function mount(props: { signedIn: boolean; sharedVideo: boolean }) {
   );
   // The theme toggle in the header keeps its choice in a store.
   app.use(createPinia());
+  // The header's logo links home. No router here, so the link is a plain one.
+  app.component(
+    'RouterLink',
+    defineComponent({ setup: (_, { slots }) => () => h('a', slots.default?.()) })
+  );
   app.mount(root);
   return {
     root,
