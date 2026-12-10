@@ -39,6 +39,7 @@ const publicVideo = {
   ownerId: 'owner',
   isPublic: true,
   allowAnnotations: false,
+  metadata: { swapPipelineTeams: true },
 };
 
 beforeEach(() => {
@@ -55,6 +56,7 @@ describe('ShareService.getSharedVideoWithCommentPermissions', () => {
 
     expect(shared.videoId).toBe('aws:1b30b3cc');
     expect(shared.videoType).toBe('url');
+    expect(shared.metadata).toEqual({ swapPipelineTeams: true });
   });
 
   it('forwards the surface to the annotation fetch', async () => {

@@ -1,4 +1,4 @@
-import { parseRecord, type TrackerRecord } from '@coenhallie/match-tracker';
+import { parseRecord, type Team, type TrackerRecord } from '@coenhallie/match-tracker';
 
 // A line of the export is read by the match tracker's own `parseRecord`, whole:
 // the stored file holds the pipeline's messages, bare frames or the live
@@ -9,6 +9,77 @@ import { parseRecord, type TrackerRecord } from '@coenhallie/match-tracker';
 // tracker's `TrackerRecord`: `t` from the LAST entry of the `frame_uuid`
 // window, `frameCount`, the frame without `frame_uuid` and `raw_data` (its two
 // largest fields, which nothing draws), and `validity` where the line says it.
+
+function parseIsHome(value: unknown): boolean | null {
+  if (value === 1 || value === true) return true;
+  if (value === 0 || value === false) return false;
+  if (typeof value !== 'string') return null;
+  const word = value.trim().toLowerCase();
+  return word === 'home' ? true : word === 'away' ? false : null;
+}
+
+/**
+ * Whether `parseRecord` already had unambiguous `teams[].is_home` flags on this
+ * frame. When it did, `team_id` 0 is already the home side and must not be
+ * flipped a second time by a legacy video-level swap flag.
+ */
+function hasExplicitIsHome(teams: readonly Team[]): boolean {
+  let has0 = false;
+  let has1 = false;
+  let home0: boolean | null = null;
+  let home1: boolean | null = null;
+  for (const team of teams) {
+    if (team.team_id === 0) {
+      has0 = true;
+      home0 = parseIsHome(team.is_home);
+    } else if (team.team_id === 1) {
+      has1 = true;
+      home1 = parseIsHome(team.is_home);
+    }
+  }
+  if (has0 && has1) return home0 !== null && home1 !== null && home0 !== home1;
+  if (has0) return home0 !== null;
+  if (has1) return home1 !== null;
+  return false;
+}
+
+/**
+ * Swap `team_id` 0 and 1 (on teams and their players) for stored recordings
+ * that predate `teams[].is_home` and wrote the away team into slot 0. No-op
+ * when the frame already carries unambiguous `teams[].is_home`.
+ */
+export function swapRecordTeams(record: TrackerRecord): TrackerRecord {
+  const rawTeams = record.frame.teams;
+  if (!rawTeams || rawTeams.length === 0 || hasExplicitIsHome(rawTeams)) return record;
+  const teams = rawTeams.map((team) => {
+    if (team.team_id !== 0 && team.team_id !== 1) return team;
+    const mapped = team.team_id === 0 ? 1 : 0;
+    const players = (team.players ?? []).map((p) =>
+      p.team_id === 0 || p.team_id === 1 ? { ...p, team_id: mapped } : p
+    );
+    return { ...team, team_id: mapped, players };
+  });
+  return { ...record, frame: { ...record.frame, teams } };
+}
+
+/** Whether a video's `metadata` flags its stored pipeline export as having swapped team IDs. */
+export function shouldSwapPipelineTeams(metadata: unknown): boolean {
+  return (
+    typeof metadata === 'object' &&
+    metadata !== null &&
+    (metadata as Record<string, unknown>).swapPipelineTeams === true
+  );
+}
+
+export interface ParseWindowOptions {
+  startsAtBof: boolean;
+  endsAtEof: boolean;
+  /**
+   * Swap `team_id` 0 and 1 on parsed records that lack explicit `teams[].is_home`.
+   * Used for stored exports where the pipeline wrote the away team into slot 0.
+   */
+  swapTeams?: boolean;
+}
 
 /**
  * Parse a byte range into records.
@@ -24,7 +95,7 @@ import { parseRecord, type TrackerRecord } from '@coenhallie/match-tracker';
  */
 export function parseWindow(
   text: string,
-  opts: { startsAtBof: boolean; endsAtEof: boolean }
+  opts: ParseWindowOptions
 ): TrackerRecord[] {
   return parseWindowAt(text, opts).records;
 }
@@ -49,7 +120,7 @@ export interface ParsedWindow {
 /** parseWindow, plus where in the text each record and the next one begin. */
 export function parseWindowAt(
   text: string,
-  opts: { startsAtBof: boolean; endsAtEof: boolean }
+  opts: ParseWindowOptions
 ): ParsedWindow {
   const records: TrackerRecord[] = [];
   const offsets: number[] = [];
@@ -71,9 +142,9 @@ export function parseWindowAt(
     // Blank lines - a trailing newline at EOF among them - hold no record.
     const line = text.slice(pos, lineEnd).trim();
     if (line) {
-      const record = parseRecord(line);
-      if (record) {
-        records.push(record);
+      const parsed = parseRecord(line);
+      if (parsed) {
+        records.push(opts.swapTeams ? swapRecordTeams(parsed) : parsed);
         offsets.push(pos);
       }
     }

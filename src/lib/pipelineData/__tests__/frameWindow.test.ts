@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { parseWindow, parseWindowAt } from '@/lib/pipelineData/frameWindow';
+import {
+  parseWindow,
+  parseWindowAt,
+  shouldSwapPipelineTeams,
+} from '@/lib/pipelineData/frameWindow';
 
 const DT = 0.04;
 const WINDOW_SIZE = 9; // matches the real pipeline's rolling window
@@ -263,5 +267,76 @@ describe('parseWindowAt', () => {
   it('reports the end of the text as next when the range reaches EOF', () => {
     const text = [record(1, 10), record(2, 10.04)].join('\n') + '\n';
     expect(parseWindowAt(text, WHOLE).next).toBe(text.length);
+  });
+});
+
+describe('swapTeams option', () => {
+  const twoTeamLine = (extraTeams: [object?, object?] = []) =>
+    record(10, 100.04, {
+      teams: [
+        { team_id: -1, players: [{ track_id: 99, team_id: -1 }], actions: [] },
+        {
+          team_id: 0,
+          color_name: 'Black',
+          players: [{ track_id: 1, team_id: 0, player_number: 8 }],
+          actions: [],
+          ...extraTeams[0],
+        },
+        {
+          team_id: 1,
+          color_name: 'Red',
+          players: [{ track_id: 2, team_id: 1, player_number: 41 }],
+          actions: [],
+          ...extraTeams[1],
+        },
+      ],
+    });
+
+  it('swaps team_id 0 and 1 (and their players) when teams lack is_home', () => {
+    const [r] = parseWindow(twoTeamLine(), { ...WHOLE, swapTeams: true });
+    const byColor = new Map(
+      (r?.frame.teams ?? []).map((t) => [
+        (t as { color_name?: string }).color_name ?? 'ref',
+        t,
+      ])
+    );
+    expect(byColor.get('ref')?.team_id).toBe(-1);
+    expect(byColor.get('Black')?.team_id).toBe(1);
+    expect(byColor.get('Black')?.players?.[0]).toMatchObject({ track_id: 1, team_id: 1 });
+    expect(byColor.get('Red')?.team_id).toBe(0);
+    expect(byColor.get('Red')?.players?.[0]).toMatchObject({ track_id: 2, team_id: 0 });
+  });
+
+  it('does not double-swap when parseRecord already normalized explicit teams[].is_home', () => {
+    const line = twoTeamLine([{ is_home: false }, { is_home: true }]);
+    const [r] = parseWindow(line, { ...WHOLE, swapTeams: true });
+    const byColor = new Map(
+      (r?.frame.teams ?? []).map((t) => [
+        (t as { color_name?: string }).color_name ?? 'ref',
+        t,
+      ])
+    );
+    expect(byColor.get('Red')?.team_id).toBe(0);
+    expect(byColor.get('Black')?.team_id).toBe(1);
+  });
+
+  it('leaves records unchanged when swapTeams is omitted or false', () => {
+    const [r] = parseWindow(twoTeamLine(), { ...WHOLE, swapTeams: false });
+    const byColor = new Map(
+      (r?.frame.teams ?? []).map((t) => [
+        (t as { color_name?: string }).color_name ?? 'ref',
+        t,
+      ])
+    );
+    expect(byColor.get('Black')?.team_id).toBe(0);
+    expect(byColor.get('Red')?.team_id).toBe(1);
+  });
+
+  it('reads metadata.swapPipelineTeams safely', () => {
+    expect(shouldSwapPipelineTeams({ swapPipelineTeams: true })).toBe(true);
+    expect(shouldSwapPipelineTeams({ swapPipelineTeams: false })).toBe(false);
+    expect(shouldSwapPipelineTeams({})).toBe(false);
+    expect(shouldSwapPipelineTeams(null)).toBe(false);
+    expect(shouldSwapPipelineTeams(undefined)).toBe(false);
   });
 });

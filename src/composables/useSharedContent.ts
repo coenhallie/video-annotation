@@ -44,12 +44,14 @@ export function sharedVideoForEditor(
 ): Partial<Video> & { id: string; url: string } {
   return {
     id: shareData.id,
+    ...(shareData.title ? { title: shareData.title } : {}),
     url: shareData.url || '',
     ...(shareData.videoId ? { videoId: shareData.videoId } : {}),
     ...(shareData.videoType
       ? { videoType: shareData.videoType as Video['videoType'] }
       : {}),
     ...(shareData.ownerId ? { ownerId: shareData.ownerId } : {}),
+    ...(shareData.metadata != null ? { metadata: shareData.metadata } : {}),
     isPublic: shareData.isPublic,
     allowAnnotations: shareData.allowAnnotations,
   };

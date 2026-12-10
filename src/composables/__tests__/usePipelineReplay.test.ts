@@ -1047,4 +1047,25 @@ describe('usePipelineReplay lookback', () => {
     expect(r.record.value).toBeNull();
     expect(r.lookback.value).toEqual([]);
   });
+
+  it('swaps team_id 0 and 1 on loaded records and lookback when swapTeams returns true', async () => {
+    let swap = true;
+    const r = usePipelineReplay({
+      openFetcher: async () => fetcherFor(fakeFile(50)),
+      swapTeams: () => swap,
+    });
+    await r.load();
+    await r.seek(0.4);
+    await r.whenIdle();
+
+    expect(r.record.value?.frame.teams?.[0]?.team_id).toBe(1);
+    expect(r.lookback.value.length).toBeGreaterThan(1);
+    expect(r.lookback.value.every((rec) => rec.frame.teams?.[0]?.team_id === 1)).toBe(true);
+
+    r.dispose();
+    swap = false;
+    await r.load();
+    await r.whenIdle();
+    expect(r.record.value?.frame.teams?.[0]?.team_id).toBe(0);
+  });
 });

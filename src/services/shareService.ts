@@ -143,6 +143,7 @@ export class ShareService {
         videoType: video.videoType,
         videoId: video.videoId,
         ownerId: video.ownerId,
+        ...(video.metadata != null ? { metadata: video.metadata } : {}),
         isPublic: video.isPublic,
         canComment: canComment,
         allowAnnotations: video.allowAnnotations || false,
