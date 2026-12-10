@@ -150,6 +150,11 @@ function isAbort(err: unknown): boolean {
  */
 export function usePipelineReplay(opts: {
   openFetcher: () => Promise<RangeFetcher | null>;
+  /**
+   * Whether the project being opened has inverted `team_id` 0/1 in a stored
+   * export lacking `teams[].is_home`. Evaluated once per `load()`.
+   */
+  swapTeams?: () => boolean;
   raf?: (cb: (ms: number) => void) => number;
   caf?: (handle: number) => void;
   windowSeconds?: number;
@@ -181,6 +186,7 @@ export function usePipelineReplay(opts: {
   const buffering = computed(() => awaitingFrame.value || held.value);
 
   let fetcher: RangeFetcher | null = null;
+  let swapTeams = false;
   let index: JsonlIndex | null = null;
   let windows: LoadedWindow[] = [];
   let rafHandle: number | null = null;
@@ -286,7 +292,7 @@ export function usePipelineReplay(opts: {
     // null, so bail before touching them.
     if (startEpoch !== epoch || !index || signal.aborted) return null;
     const endsAtEof = end === index.size - 1;
-    const parsed = parseWindowAt(text, { startsAtBof: from === 0, endsAtEof });
+    const parsed = parseWindowAt(text, { startsAtBof: from === 0, endsAtEof, swapTeams });
     const first = parsed.records[0];
     const last = parsed.records[parsed.records.length - 1];
     const firstAt = parsed.offsets[0];
@@ -575,12 +581,14 @@ export function usePipelineReplay(opts: {
     const startEpoch = ++epoch;
     abortReads();
     try {
+      const shouldSwap = Boolean(opts.swapTeams?.());
       const openedFetcher = await opts.openFetcher();
       // Capture into a local and check BEFORE assigning. A stale load whose
       // continuation resolves after a newer one would otherwise clobber the
       // live fetcher, and readWindow's guard tests `fetcher` for truthiness,
       // not identity, so it could never notice.
       if (startEpoch !== epoch) return;
+      swapTeams = shouldSwap;
       fetcher = openedFetcher;
       if (!fetcher) {
         state.value = 'empty';
@@ -771,6 +779,7 @@ export function usePipelineReplay(opts: {
     windows = [];
     index = null;
     fetcher = null;
+    swapTeams = false;
     record.value = null;
     lookback.value = [];
     awaitingFrame.value = false;

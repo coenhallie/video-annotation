@@ -33,6 +33,7 @@ import { fetchLabelScan, requestLabelScan } from '@/services/pipelineLabelServic
 import { activePanelFor, sidebarTabsFor } from '@/utils/sidebarTabs';
 import { endDrawingForLabel, playFromLabel } from '@/utils/labelSeek';
 import { httpRangeFetcher } from '@/lib/pipelineData/rangeFetcher';
+import { shouldSwapPipelineTeams } from '@/lib/pipelineData/frameWindow';
 import { AwsStorageService } from '@/services/awsStorageService';
 import { downloadPipelineData } from '@/services/pipelineDataExport';
 import { useLabelCatalog } from '@/composables/useLabelCatalog';
@@ -289,6 +290,7 @@ const canAnnotate = computed(() => {
 const pipelineDataSize = ref<number | null>(null);
 
 const pipelineReplay = usePipelineReplay({
+  swapTeams: () => shouldSwapPipelineTeams(currentVideoObject.value?.metadata),
   openFetcher: async () => {
     pipelineDataSize.value = null;
     const video = currentVideoObject.value;

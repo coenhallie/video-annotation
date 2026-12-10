@@ -325,6 +325,7 @@ export interface Video {
   duration: number;
   totalFrames: number;
   thumbnailUrl?: string | null;
+  metadata?: Record<string, unknown> | null;
   isPublic: boolean;
   allowAnnotations: boolean; // When true, requires authentication and allows annotations
   ownerId: string;
@@ -422,6 +423,8 @@ export interface SharedVideoWithCommentPermissions {
   videoId?: string;
   /** `videos.ownerId` - needed to tell an owner from a share visitor. */
   ownerId?: string;
+  /** `videos.metadata` - carries per-video pipeline display flags such as `swapPipelineTeams`. */
+  metadata?: Record<string, unknown> | null;
   isPublic: boolean;
   canComment: boolean;
   allowAnnotations: boolean;
