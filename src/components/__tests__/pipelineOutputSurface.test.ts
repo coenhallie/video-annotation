@@ -59,7 +59,7 @@ const { createMatchTracker, trackers } = vi.hoisted(() => {
       host,
       options,
       overlay,
-      available: { goal: false, defensiveRecovery: false, buildUpPlay: false, inPossession: false, attackingThreat: false, pushingToScore: false, corner: false, freeKick: false, throwIn: false, varCheck: false, goalDisallowed: false, goalKick: false, halfTime: false, secondHalf: false, fullTime: false, foul: false, shotOnGoal: false, headerOnGoal: false, yellowCard: false, redCard: false, substitution: false, penalty: false, penaltyScored: false, penaltyMissed: false },
+      available: { goal: false, defensiveRecovery: false, buildUpPlay: false, inPossession: false, attackingThreat: false, pushingToScore: false, corner: false, freeKick: false, throwIn: false, goalDisallowed: false, goalKick: false, halfTime: false, secondHalf: false, fullTime: false, shotOnGoal: false, headerOnGoal: false, yellowCard: false, redCard: false, substitution: false, penalty: false, penaltyScored: false, penaltyMissed: false },
       present: vi.fn(),
       trigger: vi.fn(() => true),
       setOptions: vi.fn(),

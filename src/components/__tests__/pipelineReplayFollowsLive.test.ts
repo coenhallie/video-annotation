@@ -285,7 +285,7 @@ describe('a stored match on the pipeline surface follows the tracker’s live ru
   // a live stream's are. Before, only the record on screen was seen.
   it('plays a label on a record the display stepped over', async () => {
     const labelled = 51;
-    const s = await stage(fetcherFor(matchFile(300, { labels: { [labelled]: [human('Foul', { team_id: 0 })] } })));
+    const s = await stage(fetcherFor(matchFile(300, { labels: { [labelled]: [human('Goal kick', { team_id: 0 })] } })));
     s.replay.play();
     await s.frame();
     // Ten display frames a second over 25 records a second.
@@ -294,7 +294,7 @@ describe('a stored match on the pipeline surface follows the tracker’s live ru
     const shown = new Set(s.presented.map((state) => state.record?.frameCount));
     expect(shown.has(FIRST_FRAME + labelled - 1)).toBe(true);
     expect(shown.has(FIRST_FRAME + labelled)).toBe(false);
-    expect(events(s.heard)).toEqual(['foul:start']);
+    expect(events(s.heard)).toEqual(['goalKick:start']);
     s.unmount();
   });
 
@@ -331,7 +331,7 @@ describe('a stored match on the pipeline surface follows the tracker’s live ru
     const s = await stage(
       fetcherFor(
         matchFile(300, {
-          labels: { [labelled]: [human('Foul', { team_id: 0 })] },
+          labels: { [labelled]: [human('Goal kick', { team_id: 0 })] },
           sameTimeAsBefore: [labelled + 1],
         })
       )
@@ -351,7 +351,7 @@ describe('a stored match on the pipeline surface follows the tracker’s live ru
         state.time === played[i - 1]!.time
     );
     expect(stoodStill).toEqual([]);
-    expect(events(s.heard)).toEqual(['foul:start']);
+    expect(events(s.heard)).toEqual(['goalKick:start']);
     s.unmount();
   });
 
@@ -377,15 +377,15 @@ describe('a stored match on the pipeline surface follows the tracker’s live ru
   // itself, though the clock stands still in it.
   it('stops a moment when the replay is paused', async () => {
     const labelled = 50;
-    const s = await stage(fetcherFor(matchFile(300, { labels: { [labelled]: [human('Foul', { team_id: 0 })] } })));
+    const s = await stage(fetcherFor(matchFile(300, { labels: { [labelled]: [human('Goal kick', { team_id: 0 })] } })));
     s.replay.play();
     await s.frame();
     await s.run(clockOf(labelled) + 0.5);
-    expect(events(s.heard)).toEqual(['foul:start']);
+    expect(events(s.heard)).toEqual(['goalKick:start']);
 
     s.replay.pause();
     await s.frame();
-    expect(events(s.heard)).toEqual(['foul:start', 'foul:end']);
+    expect(events(s.heard)).toEqual(['goalKick:start', 'goalKick:end']);
     s.unmount();
   });
 
@@ -474,7 +474,7 @@ describe('a stored match on the pipeline surface follows the tracker’s live ru
     // and plays into it (playFromLabel).
     it('plays nothing for the label it lands on, and plays it when playback runs into it', async () => {
       const labelled = 250;
-      const s = await stage(fetcherFor(matchFile(600, { labels: { [labelled]: [human('Foul', { team_id: 0 })] } })));
+      const s = await stage(fetcherFor(matchFile(600, { labels: { [labelled]: [human('Goal kick', { team_id: 0 })] } })));
 
       await s.replay.seek(clockOf(labelled));
       await s.frame();
@@ -488,7 +488,7 @@ describe('a stored match on the pipeline surface follows the tracker’s live ru
       await playFromLabel(s.replay, clockOf(labelled), () => {});
       await s.frame();
       await s.run(clockOf(labelled) - s.replay.currentTime.value + 0.1);
-      expect(events(s.heard)).toEqual(['foul:start']);
+      expect(events(s.heard)).toEqual(['goalKick:start']);
       s.unmount();
     });
   });
