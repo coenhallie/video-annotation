@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { onMounted, onErrorCaptured, ref } from 'vue';
 import { useAuth } from '@/composables/useAuth';
+import { useAppUpdate } from '@/composables/useAppUpdate';
 import { useThemeStore } from '@/stores/theme';
 import NotificationToast from '@/components/NotificationToast.vue';
+import UpdateBanner from '@/components/UpdateBanner.vue';
 
 const { initAuth } = useAuth();
+const { visible: updateVisible, refresh: refreshApp, dismiss: dismissUpdate } = useAppUpdate();
 const themeStore = useThemeStore();
 const hasError = ref(false);
 const errorMessage = ref('');
@@ -49,4 +52,9 @@ const reloadPage = () => window.location.reload();
   </div>
   <RouterView v-else />
   <NotificationToast />
+  <UpdateBanner
+    :visible="updateVisible"
+    @refresh="refreshApp"
+    @dismiss="dismissUpdate"
+  />
 </template>
